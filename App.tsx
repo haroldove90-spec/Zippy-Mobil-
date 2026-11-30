@@ -90,7 +90,7 @@ function App() {
   const handleAdminLogin = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     setAdminError(null);
-    const trimmedUser = adminUser.trim();
+    const trimmedUser = adminUser.trim().replace(/\s+/g, '_');
 
     if (!trimmedUser || !adminPass) {
       setAdminError('Ingresa usuario y contraseña.');
@@ -99,15 +99,28 @@ function App() {
 
     setLoading(true);
     try {
-      const normalizedEmail = trimmedUser.includes('@')
-        ? trimmedUser.toLowerCase()
-        : `${trimmedUser.toLowerCase()}@zippy.admin`;
+      const lower = trimmedUser.toLowerCase();
+      const normalizedEmail =
+        lower === 'admin_1' || lower === 'admin_1@zippy.app' || lower === 'admin_1@zippy.admin'
+          ? 'admin_1@zippy.admin'
+          : lower.includes('@')
+          ? lower
+          : `${lower}@zippy.admin`;
 
       // 1. Autenticación primaria contra Supabase Auth (JWT real para RLS)
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      let { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: normalizedEmail,
         password: adminPass,
       });
+
+      if (authError && adminPass !== adminPass.trim()) {
+        const retry = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password: adminPass.trim(),
+        });
+        authData = retry.data;
+        authError = retry.error;
+      }
 
       if (!authError && authData.user) {
         const { data: profile } = await supabase
@@ -130,8 +143,8 @@ function App() {
 
       // 2. Respaldo validado en servidor vía RPC segura (pgcrypto)
       const { data: rpcAdmin, error: rpcError } = await supabase.rpc('verify_admin_login', {
-        p_username: trimmedUser,
-        p_password: adminPass,
+        p_username: lower.replace(/@zippy\.app$/, '@zippy.admin'),
+        p_password: adminPass.trim(),
       });
 
       if (!rpcError && Array.isArray(rpcAdmin) && rpcAdmin.length > 0 && rpcAdmin[0]?.role === 'ADMIN') {
@@ -141,10 +154,10 @@ function App() {
         return;
       }
 
-      setAdminError('Credenciales de Administrador Incorrectas.');
+      setAdminError('Usuario o contraseña de Administrador incorrectos.');
     } catch (err: unknown) {
       console.error('Error en inicio de sesión admin:', err);
-      setAdminError('Error al validar credenciales. Verifica que el SQL esté actualizado.');
+      setAdminError('Error de conexión al validar credenciales. Intenta nuevamente.');
     } finally {
       setLoading(false);
     }

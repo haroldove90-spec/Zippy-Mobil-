@@ -36,6 +36,7 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<any>(null);
   const [isOnline, setIsOnline] = useState(false);
@@ -114,12 +115,20 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
   }, [isAuthenticated, isOnline]);
 
   const resolveLoginEmail = (identifier: string): string => {
-      const trimmed = identifier.trim().toLowerCase();
-      return trimmed.includes('@') ? trimmed : `${trimmed}@zippy.app`;
+      const cleaned = identifier.trim().toLowerCase().replace(/\s+/g, '_');
+      if (
+          cleaned === 'proveedor_1' ||
+          cleaned === 'proveedor_1@zippy.app' ||
+          cleaned === 'proveedor_1@zippy.admin'
+      ) {
+          return 'proveedor_1@zippy.app';
+      }
+      return cleaned.includes('@') ? cleaned : `${cleaned}@zippy.app`;
   };
 
   const handleAuth = async (e: React.FormEvent) => {
       e.preventDefault();
+      setAuthError(null);
       setLoading(true);
       
       try {
@@ -175,15 +184,31 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
               if (!emailRegex.test(loginEmail)) {
                  throw new Error("Ingresa un usuario o correo electrónico válido.");
               }
-              const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
-              if (error) throw error;
+              let { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+              if (error && password !== password.trim()) {
+                  const retry = await supabase.auth.signInWithPassword({ email: loginEmail, password: password.trim() });
+                  data = retry.data;
+                  error = retry.error;
+              }
+              if (error) {
+                  const friendlyMsg = error.message?.toLowerCase().includes('invalid login')
+                    ? 'Usuario o contraseña incorrectos. Verifica que no haya espacios ni mayúsculas distintas.'
+                    : error.message;
+                  throw new Error(friendlyMsg);
+              }
 
               if (data.user) {
                   const { data: profileData, error: fetchError } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
                   
                   if (fetchError || !profileData || profileData.role !== 'PROVIDER') {
                       await supabase.auth.signOut();
-                      throw new Error("Acceso denegado: Esta cuenta no es de Proveedor o no tiene perfil.");
+                      const roleLabels: Record<string, string> = {
+                          PASSENGER: 'Pasajero (entra en "Soy Pasajero")',
+                          DRIVER: 'Conductor (entra en "Soy Conductor")',
+                          ADMIN: 'Administrador (entra en "Administrador")',
+                      };
+                      const extra = profileData?.role ? ` Esta cuenta corresponde a ${roleLabels[profileData.role] || profileData.role}.` : '';
+                      throw new Error(`Acceso denegado.${extra || ' Esta cuenta no es de Proveedor o no tiene perfil.'}`);
                   }
 
                   setUserId(data.user.id);
@@ -193,7 +218,9 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
               }
           }
       } catch (e: any) { 
-          void appAlert("Error de Registro/Acceso: " + (e.message || "Ocurrió un error inesperado"), "Acceso Proveedor"); 
+          const msg = e.message || "Ocurrió un error inesperado";
+          setAuthError(msg);
+          void appAlert("Error de Registro/Acceso: " + msg, "Acceso Proveedor"); 
       } finally { 
           setLoading(false); 
       }
@@ -327,15 +354,20 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
                         </>
                     )}
                     
-                    <input required type={authMode === 'login' ? 'text' : 'email'} value={email} onChange={e=>setEmail(e.target.value)} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder={authMode === 'login' ? 'Usuario o Correo Electrónico' : 'Correo Electrónico'} />
+                    <input required type={authMode === 'login' ? 'text' : 'email'} value={email} onChange={e=>{ setEmail(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder={authMode === 'login' ? 'Usuario o Correo Electrónico' : 'Correo Electrónico'} />
                     
                     <div className="relative">
-                        <input required type={showPassword ? "text" : "password"} value={password} onChange={e=>setPassword(e.target.value)} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Contraseña" />
+                        <input required type={showPassword ? "text" : "password"} value={password} onChange={e=>{ setPassword(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Contraseña" />
                         <button type="button" onClick={()=>setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400">
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
                     </div>
-                    <button className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-xl transition-all uppercase tracking-widest text-xs">
+                    {authError && (
+                      <p className="text-xs font-bold text-red-600 text-center bg-red-50 border border-red-100 rounded-xl py-2 px-3">
+                        {authError}
+                      </p>
+                    )}
+                    <button disabled={loading} className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-xl transition-all uppercase tracking-widest text-xs disabled:opacity-60">
                         {loading ? <Loader2 className="animate-spin mx-auto w-5 h-5" /> : authMode === 'login' ? 'INGRESAR AL PANEL' : 'CREAR CUENTA'}
                     </button>
                     <button type="button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')} className="w-full text-[10px] font-black text-[#005EDD] uppercase tracking-widest text-center mt-2 underline">

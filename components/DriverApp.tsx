@@ -52,6 +52,7 @@ const speak = (text: string): void => {
 const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
   const [view, setView] = useState<'home' | 'history' | 'profile' | 'wallet'>('home');
@@ -251,9 +252,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     };
   }, [newRequestAlert, showPassengerModal]);
 
-  const hydrateDriverProfile = useCallback(async (userId: string) => {
-    const { data: profile } = await supabase.from('profiles').select('*').eq('id', userId).single();
-    if (!profile || (profile.role && profile.role !== 'DRIVER')) return;
+  const hydrateDriverProfile = useCallback(async (userId: string): Promise<boolean> => {
+    const { data: profile, error: profileErr } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (profileErr || !profile || (profile.role && profile.role !== 'DRIVER')) return false;
     setDriverProfile((prev) => ({
       ...prev,
       id: userId,
@@ -280,6 +281,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     ) {
       setIsOnline(true);
     }
+    return true;
   }, []);
 
   useEffect(() => {
@@ -691,42 +693,78 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   ]);
 
   const resolveLoginEmail = (identifier: string): string => {
-    const trimmed = identifier.trim().toLowerCase();
-    return trimmed.includes('@') ? trimmed : `${trimmed}@zippy.app`;
+    const cleaned = identifier.trim().toLowerCase().replace(/\s+/g, '_');
+    if (
+      cleaned === 'conductor_1' ||
+      cleaned === 'conductor_1@zippy.app' ||
+      cleaned === 'conductor_1@zippy.admin'
+    ) {
+      return 'conductor_1@zippy.app';
+    }
+    return cleaned.includes('@') ? cleaned : `${cleaned}@zippy.app`;
   };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
     setLoading(true);
     try {
       if (authMode === 'login') {
         const loginEmail = resolveLoginEmail(email);
-        const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
-        if (error) throw error;
+        let { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+        if (error && password !== password.trim()) {
+          const retry = await supabase.auth.signInWithPassword({
+            email: loginEmail,
+            password: password.trim(),
+          });
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error) {
+          const friendlyMsg = error.message?.toLowerCase().includes('invalid login')
+            ? 'Usuario o contraseña incorrectos. Verifica que no haya espacios ni mayúsculas distintas.'
+            : error.message;
+          throw new Error(friendlyMsg);
+        }
         if (data.user) {
-          const { data: roleCheck } = await supabase
+          const { data: roleCheck, error: roleError } = await supabase
             .from('profiles')
             .select('role')
             .eq('id', data.user.id)
             .single();
-          if (roleCheck?.role && roleCheck.role !== 'DRIVER') {
+          if (roleError || !roleCheck) {
             await supabase.auth.signOut();
-            throw new Error('Esta cuenta no corresponde al perfil de Conductor.');
+            throw new Error('No se encontró el perfil de conductor en la base de datos.');
           }
-          await hydrateDriverProfile(data.user.id);
+          if (roleCheck.role && roleCheck.role !== 'DRIVER') {
+            await supabase.auth.signOut();
+            const roleLabels: Record<string, string> = {
+              PASSENGER: 'Pasajero (entra en "Soy Pasajero")',
+              PROVIDER: 'Proveedor (entra en "Soy Proveedor")',
+              ADMIN: 'Administrador (entra en "Administrador")',
+            };
+            throw new Error(`Esta cuenta corresponde a ${roleLabels[roleCheck.role] || roleCheck.role}.`);
+          }
+          const ok = await hydrateDriverProfile(data.user.id);
+          if (!ok) {
+            await supabase.auth.signOut();
+            throw new Error('No se pudo cargar tu perfil de conductor. Intenta nuevamente.');
+          }
         }
       } else {
         const { error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
-          password,
-          options: { data: { full_name: fullName, role: 'DRIVER' } },
+          password: password.trim(),
+          options: { data: { full_name: fullName.trim(), role: 'DRIVER' } },
         });
         if (error) throw error;
         showToast('¡Registro exitoso! Ahora inicia sesión.', 'success');
         setAuthMode('login');
       }
     } catch (err: any) {
-      showToast('Error: ' + err.message, 'error');
+      const msg = err.message || 'Error de acceso';
+      setAuthError(msg);
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -1603,7 +1641,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               placeholder={authMode === 'login' ? 'Usuario o Correo Electrónico' : 'Correo Electrónico'}
               className="w-full p-3 bg-gray-50 border rounded-xl font-bold text-sm"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (authError) setAuthError(null);
+              }}
             />
             <div className="relative">
               <input
@@ -1612,7 +1653,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                 placeholder="Contraseña"
                 className="w-full p-3 bg-gray-50 border rounded-xl font-bold text-sm"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (authError) setAuthError(null);
+                }}
               />
               <button
                 type="button"
@@ -1622,7 +1666,12 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
-            <button className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-lg active:scale-95 transition-all uppercase tracking-wide text-xs">
+            {authError && (
+              <p className="text-xs font-bold text-red-600 text-center bg-red-50 border border-red-100 rounded-xl py-2 px-3">
+                {authError}
+              </p>
+            )}
+            <button disabled={loading} className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-lg active:scale-95 transition-all uppercase tracking-wide text-xs disabled:opacity-60">
               {loading ? (
                 <Loader2 className="animate-spin mx-auto w-5 h-5" />
               ) : authMode === 'login' ? (

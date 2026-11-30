@@ -90,6 +90,7 @@ const speak = (text: string): void => {
 const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<'home' | 'profile' | 'history' | 'payment' | 'services'>('home');
   const [status, setStatus] = useState<RideStatus>(RideStatus.IDLE);
@@ -544,9 +545,9 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   );
 
   const hydrateUserProfile = useCallback(
-    async (userId: string) => {
-      const { data: profile } = await supabase.from('profiles').select('*').eq('id', userId).single();
-      if (!profile || (profile.role && profile.role !== 'PASSENGER')) return;
+    async (userId: string): Promise<boolean> => {
+      const { data: profile, error: profileErr } = await supabase.from('profiles').select('*').eq('id', userId).single();
+      if (profileErr || !profile || (profile.role && profile.role !== 'PASSENGER')) return false;
 
       if (profile.is_suspended) {
         showToast('Tu cuenta se encuentra suspendida. Contacta a soporte.', 'error');
@@ -575,6 +576,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       );
       setIsAuthenticated(true);
       await restoreActiveRideForUser(userId);
+      return true;
     },
     [restoreActiveRideForUser, showToast]
   );
@@ -1077,45 +1079,81 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   };
 
   const resolveLoginEmail = (identifier: string): string => {
-    const trimmed = identifier.trim().toLowerCase();
-    if (trimmed === 'pasajero_1' || trimmed === 'pasajero_1@zippy.app') {
+    const cleaned = identifier.trim().toLowerCase().replace(/\s+/g, '_');
+    if (
+      cleaned === 'pasajero_1' ||
+      cleaned === 'pasejero_1' ||
+      cleaned === 'pasajero_1@zippy.app' ||
+      cleaned === 'pasejero_1@zippy.app' ||
+      cleaned === 'pasajero_1@zippy.admin' ||
+      cleaned === 'pasejero_1@zippy.admin'
+    ) {
       return 'pasejero_1@zippy.app';
     }
-    return trimmed.includes('@') ? trimmed : `${trimmed}@zippy.app`;
+    return cleaned.includes('@') ? cleaned : `${cleaned}@zippy.app`;
   };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
     setLoading(true);
     try {
       if (authMode === 'login') {
         const loginEmail = resolveLoginEmail(email);
-        const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
-        if (error) throw error;
+        let { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+        if (error && password !== password.trim()) {
+          const retry = await supabase.auth.signInWithPassword({
+            email: loginEmail,
+            password: password.trim(),
+          });
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error) {
+          const friendlyMsg = error.message?.toLowerCase().includes('invalid login')
+            ? 'Usuario o contraseña incorrectos. Verifica que no haya espacios ni mayúsculas distintas.'
+            : error.message;
+          throw new Error(friendlyMsg);
+        }
         if (data.user) {
-          const { data: roleCheck } = await supabase
+          const { data: roleCheck, error: roleError } = await supabase
             .from('profiles')
             .select('role')
             .eq('id', data.user.id)
             .single();
-          if (roleCheck?.role && roleCheck.role !== 'PASSENGER') {
+          if (roleError || !roleCheck) {
             await supabase.auth.signOut();
-            throw new Error('Esta cuenta no corresponde al perfil de Pasajero.');
+            throw new Error('No se encontró el perfil de pasajero en la base de datos.');
           }
-          await hydrateUserProfile(data.user.id);
+          if (roleCheck.role && roleCheck.role !== 'PASSENGER') {
+            await supabase.auth.signOut();
+            const roleLabels: Record<string, string> = {
+              DRIVER: 'Conductor (entra en "Soy Conductor")',
+              PROVIDER: 'Proveedor (entra en "Soy Proveedor")',
+              ADMIN: 'Administrador (entra en "Administrador")',
+            };
+            throw new Error(`Esta cuenta corresponde a ${roleLabels[roleCheck.role] || roleCheck.role}.`);
+          }
+          const ok = await hydrateUserProfile(data.user.id);
+          if (!ok) {
+            await supabase.auth.signOut();
+            throw new Error('No se pudo cargar tu perfil de pasajero. Intenta nuevamente.');
+          }
         }
       } else {
         const { error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
-          password,
-          options: { data: { full_name: fullName, role: 'PASSENGER' } },
+          password: password.trim(),
+          options: { data: { full_name: fullName.trim(), role: 'PASSENGER' } },
         });
         if (error) throw error;
         showToast('Registro exitoso. Inicia sesión.', 'success');
         setAuthMode('login');
       }
     } catch (err: any) {
-      showToast(err.message || 'Error de autenticación', 'error');
+      const msg = err.message || 'Error de autenticación';
+      setAuthError(msg);
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -2812,7 +2850,10 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                 placeholder={authMode === 'login' ? 'Usuario o Correo Electrónico' : 'Correo Electrónico'}
                 className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold text-sm outline-none focus:border-zippy-main transition-colors"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (authError) setAuthError(null);
+                }}
               />
               <div className="relative">
                 <input
@@ -2821,7 +2862,10 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                   placeholder="Contraseña"
                   className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold text-sm outline-none focus:border-zippy-main transition-colors"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (authError) setAuthError(null);
+                  }}
                 />
                 <button
                   type="button"
@@ -2831,7 +2875,12 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                   {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                 </button>
               </div>
-              <button className="w-full bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl hover:bg-zippy-light transition-all flex items-center justify-center gap-2 mt-4 active:scale-95">
+              {authError && (
+                <p className="text-xs font-bold text-red-600 text-center bg-red-50 border border-red-100 rounded-xl py-2.5 px-3">
+                  {authError}
+                </p>
+              )}
+              <button disabled={loading} className="w-full bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl hover:bg-zippy-light transition-all flex items-center justify-center gap-2 mt-4 active:scale-95 disabled:opacity-60">
                 {loading ? (
                   <Loader2 className="animate-spin" />
                 ) : authMode === 'login' ? (
