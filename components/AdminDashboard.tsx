@@ -4,11 +4,12 @@ import {
   MapPin, TrendingUp, Settings, LogOut, CheckCircle,
   AlertTriangle, Menu, X, Activity, Star, BellRing, Send, Loader2, Info, Search, Filter, ClipboardList,
   Image as ImageIcon, Eye, FileText, Camera, ShieldCheck, Mail, Smartphone, FileUp, Navigation, Trash2,
-  Trophy, Ban, RotateCcw, Siren, LifeBuoy, Plus, Globe
+  Trophy, Ban, RotateCcw, Siren, LifeBuoy, Plus, Globe, Briefcase
 } from 'lucide-react';
 import { generateAdminReport } from '../services/geminiService';
 import MapVisual from './MapVisual';
 import { supabase } from '../services/supabase';
+import { ZIPPY_LOGO_URL } from '../services/branding';
 import {
   MapEntity,
   DriverApplication,
@@ -17,6 +18,7 @@ import {
   TariffConfig,
   GeofenceZone,
   SupportTicket,
+  ProviderCategory,
 } from '../types';
 import {
   DEFAULT_TARIFF_CONFIG,
@@ -45,7 +47,8 @@ type AdminView =
   | 'settings'
   | 'geofences'
   | 'support'
-  | 'rides';
+  | 'rides'
+  | 'providers';
 
 interface LeaderboardItem {
   driver_id: string;
@@ -109,6 +112,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
 
   // Real-time SOS Emergency Monitor
   const [sosRides, setSosRides] = useState<Ride[]>([]);
+
+  // Partner Providers Management (Admin-only registration for companies with convenio)
+  const [providersList, setProvidersList] = useState<UserProfile[]>([]);
+  const [newProviderName, setNewProviderName] = useState('');
+  const [newProviderService, setNewProviderService] = useState<ProviderCategory>('GRUA');
+  const [newProviderPhone, setNewProviderPhone] = useState('');
+  const [newProviderUser, setNewProviderUser] = useState('');
+  const [newProviderPass, setNewProviderPass] = useState('');
+  const [providerSaving, setProviderSaving] = useState(false);
 
   // REAL-TIME SOS MONITOR
   useEffect(() => {
@@ -292,11 +304,78 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
       } else if (activeTab === 'support') {
         const tickets = await fetchSupportTickets();
         setSupportTickets(tickets);
+      } else if (activeTab === 'providers') {
+        const { data } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('role', 'PROVIDER')
+          .order('created_at', { ascending: false });
+        if (data) setProvidersList(data as UserProfile[]);
       }
       setLoading(false);
     };
     fetchInitialData();
   }, [activeTab]);
+
+  const handleCreatePartnerProvider = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
+    e.preventDefault();
+    const cleanName = newProviderName.trim();
+    const rawUser = newProviderUser.trim().toLowerCase().replace(/\s+/g, '_');
+    const normalizedEmail = rawUser.includes('@') ? rawUser : `${rawUser}@zippy.app`;
+    const cleanPass = newProviderPass.trim();
+
+    if (!cleanName || !rawUser || cleanPass.length < 6) {
+      void appAlert('Completa nombre de empresa, usuario/correo y una contraseña de al menos 6 caracteres.', 'Datos incompletos');
+      return;
+    }
+
+    setProviderSaving(true);
+    try {
+      const { error } = await supabase.rpc('admin_create_provider', {
+        p_full_name: cleanName,
+        p_email: normalizedEmail,
+        p_password: cleanPass,
+        p_phone: newProviderPhone.trim(),
+        p_service_type: newProviderService,
+      });
+      if (error) throw error;
+
+      const { data: refreshed } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('role', 'PROVIDER')
+        .order('created_at', { ascending: false });
+      if (refreshed) setProvidersList(refreshed as UserProfile[]);
+
+      setNewProviderName('');
+      setNewProviderPhone('');
+      setNewProviderUser('');
+      setNewProviderPass('');
+      void appAlert(
+        `Empresa "${cleanName}" dada de alta con convenio.\nAcceso: ${normalizedEmail}`,
+        'Proveedor registrado'
+      );
+    } catch (err: any) {
+      void appAlert(
+        'No se pudo registrar el proveedor: ' + (err.message || 'Verifica haber ejecutado la sección 10 del SQL en Supabase.'),
+        'Error al registrar proveedor'
+      );
+    } finally {
+      setProviderSaving(false);
+    }
+  };
+
+  const handleToggleProviderStatus = async (provider: UserProfile): Promise<void> => {
+    const nextSuspended = !provider.is_suspended;
+    const { error } = await updateProfileResilient(provider.id, { is_suspended: nextSuspended });
+    if (error) {
+      void appAlert('Error al actualizar convenio: ' + error.message, 'Error');
+      return;
+    }
+    setProvidersList((prev) =>
+      prev.map((p) => (p.id === provider.id ? { ...p, is_suspended: nextSuspended } : p))
+    );
+  };
 
   // Realtime rides subscription
   useEffect(() => {
@@ -538,7 +617,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
         }`}
       >
         <div className="p-6 shrink-0 flex justify-between items-center">
-          <img src="https://daloocomercializadora.com.mx/zippylogo.png" alt="Zippy Taxi Admin" className="h-10 object-contain" />
+          <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi Admin" className="h-12 object-contain" />
           <button onClick={() => setSidebarOpen(false)} className="md:hidden text-zippy-dark">
             <X />
           </button>
@@ -551,6 +630,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
           <SidebarItem id="live_map" icon={Map} label="Vista de Dios" badge={sosRides.length} />
           <SidebarItem id="rides" icon={Navigation} label="Viajes" />
           <SidebarItem id="drivers" icon={ClipboardList} label="Auditoría Socios" badge={stats.pendingApps} />
+          <SidebarItem id="providers" icon={Briefcase} label="Proveedores Convenio" />
           <SidebarItem id="users" icon={Users} label="Usuarios y Flota" />
           <SidebarItem id="settings" icon={Settings} label="Tarifas y Comisión" />
           <SidebarItem id="geofences" icon={Globe} label="Geocercas" />
@@ -1144,6 +1224,179 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'providers' && (
+            <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+              <div className="bg-white p-8 rounded-[36px] shadow-xl border border-gray-100">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="p-3 bg-zippy-main rounded-2xl text-zippy-dark">
+                    <Briefcase size={24} />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-black text-zippy-dark uppercase tracking-tight">
+                      Alta de Proveedor con Convenio
+                    </h3>
+                    <p className="text-xs font-bold text-gray-500">
+                      El registro público está desactivado. Solo el Administrador puede dar de alta empresas autorizadas.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleCreatePartnerProvider} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                      Nombre de la Empresa
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={newProviderName}
+                      onChange={(e) => setNewProviderName(e.target.value)}
+                      placeholder="Ej: Grúas del Norte S.A."
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                      Tipo de Servicio
+                    </label>
+                    <select
+                      value={newProviderService}
+                      onChange={(e) => setNewProviderService(e.target.value as ProviderCategory)}
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                    >
+                      <option value="GRUA">Grúas y Remolque</option>
+                      <option value="MECANICO">Taller Mecánico</option>
+                      <option value="LLANTERA">Llantera Móvil</option>
+                      <option value="AMBULANCIA">Ambulancia Privada</option>
+                      <option value="SEGURO">Ajustador de Seguros</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                      Teléfono de Contacto
+                    </label>
+                    <input
+                      required
+                      type="tel"
+                      value={newProviderPhone}
+                      onChange={(e) => setNewProviderPhone(e.target.value)}
+                      placeholder="10 dígitos"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                      Usuario o Correo de Acceso
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={newProviderUser}
+                      onChange={(e) => setNewProviderUser(e.target.value)}
+                      placeholder="Ej: gruas_norte"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                      Contraseña Inicial (mín. 6)
+                    </label>
+                    <input
+                      required
+                      type="password"
+                      minLength={6}
+                      value={newProviderPass}
+                      onChange={(e) => setNewProviderPass(e.target.value)}
+                      placeholder="Contraseña segura"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      disabled={providerSaving}
+                      className="w-full py-3.5 rounded-2xl bg-black text-[#F5B901] hover:bg-[#005EDD] hover:text-white font-black text-xs uppercase tracking-widest shadow-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      {providerSaving ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
+                      Registrar Convenio
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="bg-white rounded-[32px] shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+                  <h4 className="font-black text-zippy-dark uppercase text-sm">
+                    Empresas con Convenio Activo ({providersList.length})
+                  </h4>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead className="bg-gray-50 text-[10px] font-black uppercase text-gray-400">
+                      <tr>
+                        <th className="p-4">Empresa</th>
+                        <th className="p-4">Servicio</th>
+                        <th className="p-4">Acceso / Teléfono</th>
+                        <th className="p-4">Estado</th>
+                        <th className="p-4 text-right">Convenio</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-sm">
+                      {providersList.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="p-8 text-center text-gray-400 font-bold">
+                            Aún no hay proveedores con convenio registrados.
+                          </td>
+                        </tr>
+                      ) : (
+                        providersList.map((prov: any) => (
+                          <tr key={prov.id} className="hover:bg-gray-50/70">
+                            <td className="p-4 font-black text-zippy-dark">{prov.full_name || 'Sin nombre'}</td>
+                            <td className="p-4">
+                              <span className="px-2.5 py-1 rounded-lg bg-[#F5B901]/20 text-black font-black text-[10px] uppercase">
+                                {prov.service_type || 'GRUA'}
+                              </span>
+                            </td>
+                            <td className="p-4">
+                              <p className="font-bold text-gray-700 text-xs">{prov.email}</p>
+                              <p className="text-[11px] text-gray-400 font-semibold">{prov.phone || 'Sin teléfono'}</p>
+                            </td>
+                            <td className="p-4">
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
+                                  prov.is_suspended
+                                    ? 'bg-red-100 text-red-700'
+                                    : prov.status === 'online'
+                                    ? 'bg-green-100 text-green-700'
+                                    : 'bg-gray-100 text-gray-600'
+                                }`}
+                              >
+                                {prov.is_suspended ? 'Suspendido' : prov.status === 'online' ? 'En Línea' : 'Activo'}
+                              </span>
+                            </td>
+                            <td className="p-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleProviderStatus(prov)}
+                                className={`px-3 py-1.5 rounded-xl font-black text-[10px] uppercase ${
+                                  prov.is_suspended
+                                    ? 'bg-green-600 text-white'
+                                    : 'bg-red-50 text-red-600 hover:bg-red-100'
+                                }`}
+                              >
+                                {prov.is_suspended ? 'Reactivar' : 'Suspender'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}

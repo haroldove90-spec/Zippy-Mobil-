@@ -9,6 +9,7 @@ import {
 import { supabase } from '../services/supabase';
 import { appAlert } from '../services/uiDialogs';
 import { ProviderCategory } from '../types';
+import { ZIPPY_LOGO_URL } from '../services/branding';
 
 interface ProviderAppProps {
   onBack: () => void;
@@ -35,19 +36,15 @@ const SERVICE_OPTIONS: { id: ProviderCategory; label: string; icon: any; color: 
 const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authError, setAuthError] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<any>(null);
   const [isOnline, setIsOnline] = useState(false);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
 
-  // Form Data
+  // Form Data (Solo inicio de sesión — alta exclusiva por Administrador)
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [businessName, setBusinessName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<ProviderCategory>('GRUA');
   const [showPassword, setShowPassword] = useState(false);
 
   // Avatar Upload State
@@ -133,94 +130,52 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
       
       try {
           const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          const loginEmail = resolveLoginEmail(email);
+          if (!emailRegex.test(loginEmail)) {
+             throw new Error("Ingresa un usuario o correo electrónico válido.");
+          }
+          let { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+          if (error && password !== password.trim()) {
+              const retry = await supabase.auth.signInWithPassword({ email: loginEmail, password: password.trim() });
+              data = retry.data;
+              error = retry.error;
+          }
+          if (error) {
+              const friendlyMsg = error.message?.toLowerCase().includes('invalid login')
+                ? 'Usuario o contraseña incorrectos. Verifica tus credenciales asignadas por el Administrador.'
+                : error.message;
+              throw new Error(friendlyMsg);
+          }
 
-          if (authMode === 'register') {
-              const normalizedEmail = email.trim().toLowerCase();
-              if (!emailRegex.test(normalizedEmail)) {
-                 throw new Error("Formato de correo inválido. Debes usar una dirección real (ej: usuario@gmail.com).");
-              }
-              if (password.length < 6) throw new Error("La contraseña debe ser mayor a 6 dígitos.");
-              if (!businessName.trim()) throw new Error("Nombre de negocio obligatorio.");
-
-              const { data, error } = await supabase.auth.signUp({ 
-                  email: normalizedEmail, 
-                  password,
-                  options: {
-                      data: { 
-                        full_name: businessName, 
-                        phone,
-                        role: 'PROVIDER'
-                      }
-                  }
-              });
-
-              if (error) throw error;
-
-              if (data.user) {
-                  const { error: profileError } = await supabase.from('profiles').upsert({
-                      id: data.user.id, 
-                      email: normalizedEmail, 
-                      full_name: businessName, 
-                      phone, 
-                      role: 'PROVIDER', 
-                      service_type: selectedCategory, 
-                      status: 'offline'
-                  });
-                  
-                  if (profileError) console.warn("Error al persistir perfil:", profileError);
-
-                  if (data.session) {
-                      setUserId(data.user.id);
-                      const { data: profileData } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
-                      if (profileData) setProfile(profileData);
-                      setIsAuthenticated(true);
-                  } else {
-                      void appAlert("Registro exitoso. Revisa tu email para confirmar tu cuenta Partner.", "Registro completado");
-                      setAuthMode('login');
-                  }
-              }
-          } else {
-              const loginEmail = resolveLoginEmail(email);
-              if (!emailRegex.test(loginEmail)) {
-                 throw new Error("Ingresa un usuario o correo electrónico válido.");
-              }
-              let { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
-              if (error && password !== password.trim()) {
-                  const retry = await supabase.auth.signInWithPassword({ email: loginEmail, password: password.trim() });
-                  data = retry.data;
-                  error = retry.error;
-              }
-              if (error) {
-                  const friendlyMsg = error.message?.toLowerCase().includes('invalid login')
-                    ? 'Usuario o contraseña incorrectos. Verifica que no haya espacios ni mayúsculas distintas.'
-                    : error.message;
-                  throw new Error(friendlyMsg);
+          if (data.user) {
+              const { data: profileData, error: fetchError } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
+              
+              if (fetchError || !profileData || profileData.role !== 'PROVIDER') {
+                  await supabase.auth.signOut();
+                  const roleLabels: Record<string, string> = {
+                      PASSENGER: 'Pasajero (entra en "Soy Pasajero")',
+                      DRIVER: 'Conductor (entra en "Soy Conductor")',
+                      ADMIN: 'Administrador (entra en "Administrador")',
+                  };
+                  const extra = profileData?.role ? ` Esta cuenta corresponde a ${roleLabels[profileData.role] || profileData.role}.` : '';
+                  throw new Error(`Acceso denegado.${extra || ' Esta cuenta no pertenece a un proveedor con convenio.'}`);
               }
 
-              if (data.user) {
-                  const { data: profileData, error: fetchError } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
-                  
-                  if (fetchError || !profileData || profileData.role !== 'PROVIDER') {
-                      await supabase.auth.signOut();
-                      const roleLabels: Record<string, string> = {
-                          PASSENGER: 'Pasajero (entra en "Soy Pasajero")',
-                          DRIVER: 'Conductor (entra en "Soy Conductor")',
-                          ADMIN: 'Administrador (entra en "Administrador")',
-                      };
-                      const extra = profileData?.role ? ` Esta cuenta corresponde a ${roleLabels[profileData.role] || profileData.role}.` : '';
-                      throw new Error(`Acceso denegado.${extra || ' Esta cuenta no es de Proveedor o no tiene perfil.'}`);
-                  }
-
-                  setUserId(data.user.id);
-                  setProfile(profileData);
-                  setIsAuthenticated(true);
-                  fetchRealRequests();
+              if (profileData.is_suspended) {
+                  await supabase.auth.signOut();
+                  throw new Error('Tu convenio de proveedor se encuentra suspendido. Contacta al Administrador.');
               }
+
+              setUserId(data.user.id);
+              setProfile(profileData);
+              setIsOnline(profileData.status === 'online');
+              setIsAuthenticated(true);
+              fetchRealRequests();
           }
       } catch (e: any) { 
           const msg = e.message || "Ocurrió un error inesperado";
           setAuthError(msg);
-          void appAlert("Error de Registro/Acceso: " + msg, "Acceso Proveedor"); 
+          void appAlert("Error de Acceso: " + msg, "Acceso Proveedor"); 
       } finally { 
           setLoading(false); 
       }
@@ -330,31 +285,19 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
           <div className="w-full h-screen h-[100dvh] bg-black flex flex-col items-center justify-center p-6 overflow-y-auto">
              <div className="w-full max-w-sm">
                 <div className="text-center mb-6">
-                    <img src="https://daloocomercializadora.com.mx/zippylogo.png" alt="Zippy Taxi" className="h-16 mx-auto mb-3 object-contain" />
+                    <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-20 mx-auto mb-3 object-contain" />
                     <h1 className="text-2xl font-black text-white">Zippy Taxi <span className="text-[#F5B901]">Business</span></h1>
-                    <p className="text-white/60 text-[10px] font-bold uppercase tracking-widest mt-1">Servicios de Auxilio Vial</p>
+                    <p className="text-white/60 text-[10px] font-bold uppercase tracking-widest mt-1">Auxilio Vial para Conductores</p>
                 </div>
                 <form onSubmit={handleAuth} className="bg-white rounded-[32px] p-6 shadow-2xl space-y-3 border-t-4 border-[#F5B901]">
                     <h2 className="text-lg font-black text-center text-black uppercase">
-                        {authMode === 'login' ? 'Ingreso Partner' : 'Registro de Partner'}
+                        Empresas con Convenio
                     </h2>
-                    {authMode === 'register' && (
-                        <>
-                            <input required type="text" value={businessName} onChange={e=>setBusinessName(e.target.value)} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Nombre del Negocio" />
-                            <input required type="tel" value={phone} onChange={e=>setPhone(e.target.value)} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Teléfono de contacto" />
-                            <div className="grid grid-cols-1 gap-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase ml-2 mb-1">Categoría de Servicio</label>
-                                {SERVICE_OPTIONS.map((opt) => (
-                                    <button key={opt.id} type="button" onClick={() => setSelectedCategory(opt.id)} className={`flex items-center gap-3 p-2 rounded-xl border-2 transition-all ${selectedCategory === opt.id ? 'bg-[#F5B901]/15 border-[#F5B901]' : 'bg-white border-gray-100'}`}>
-                                        <div className={`p-1.5 rounded-lg ${opt.color}`}><opt.icon size={14} className="text-white" /></div>
-                                        <span className="text-xs font-black text-black">{opt.label}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        </>
-                    )}
+                    <p className="text-[11px] text-gray-500 font-semibold text-center leading-snug">
+                        Acceso exclusivo para proveedores dados de alta por el Administrador de Zippy Taxi.
+                    </p>
                     
-                    <input required type={authMode === 'login' ? 'text' : 'email'} value={email} onChange={e=>{ setEmail(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder={authMode === 'login' ? 'Usuario o Correo Electrónico' : 'Correo Electrónico'} />
+                    <input required type="text" value={email} onChange={e=>{ setEmail(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Usuario o Correo Electrónico" />
                     
                     <div className="relative">
                         <input required type={showPassword ? "text" : "password"} value={password} onChange={e=>{ setPassword(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Contraseña" />
@@ -368,10 +311,7 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
                       </p>
                     )}
                     <button disabled={loading} className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-xl transition-all uppercase tracking-widest text-xs disabled:opacity-60">
-                        {loading ? <Loader2 className="animate-spin mx-auto w-5 h-5" /> : authMode === 'login' ? 'INGRESAR AL PANEL' : 'CREAR CUENTA'}
-                    </button>
-                    <button type="button" onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')} className="w-full text-[10px] font-black text-[#005EDD] uppercase tracking-widest text-center mt-2 underline">
-                        {authMode === 'login' ? '¿Eres nuevo? Regístrate aquí' : '¿Ya tienes cuenta? Entra aquí'}
+                        {loading ? <Loader2 className="animate-spin mx-auto w-5 h-5" /> : 'INGRESAR AL PANEL'}
                     </button>
                     <button type="button" onClick={onBack} className="w-full text-[9px] font-black text-gray-400 uppercase tracking-widest text-center mt-3">Volver al inicio</button>
                 </form>

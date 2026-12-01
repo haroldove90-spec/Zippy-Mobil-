@@ -75,8 +75,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Zippy Taxi Notificación';
   const options = {
     body: data.body || 'Tienes una nueva actualización.',
-    icon: 'https://daloocomercializadora.com.mx/zippyicono.png',
-    badge: 'https://daloocomercializadora.com.mx/zippyicono.png',
+    icon: 'https://ppdyxsfpvbuyeytxclnr.supabase.co/storage/v1/object/public/logos/zippylogo.png',
+    badge: 'https://ppdyxsfpvbuyeytxclnr.supabase.co/storage/v1/object/public/logos/zippylogo.png',
     vibrate: [200, 100, 200],
     data: { url: data.url || '/' }
   };

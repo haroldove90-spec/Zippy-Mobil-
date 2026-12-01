@@ -1,6 +1,7 @@
 
 import React from 'react';
-import { X, User, History, CreditCard, LogOut, Map, Wrench, Siren, Car, Briefcase, Clock, AlertTriangle } from 'lucide-react';
+import { X, User, History, CreditCard, LogOut, Map, Wrench, Siren, Car, Clock, AlertTriangle } from 'lucide-react';
+import { ZIPPY_LOGO_URL } from '../services/branding';
 
 interface DrawerProps {
   isOpen: boolean;
@@ -77,7 +78,7 @@ const Drawer: React.FC<DrawerProps> = ({
         <div className="p-6 flex flex-col h-full overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
              <div className="w-28">
-                 <img src="https://daloocomercializadora.com.mx/zippylogo.png" alt="Zippy Taxi Logo" className="w-full object-contain" />
+                 <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi Logo" className="w-full object-contain" />
              </div>
              <button onClick={onClose} className="p-2 text-zippy-dark hover:bg-white/20 rounded-full">
                <X className="w-6 h-6" />
@@ -126,17 +127,6 @@ const Drawer: React.FC<DrawerProps> = ({
             <div className="mt-6 mb-2">
                 <p className="text-xs font-bold text-zippy-dark/50 uppercase px-3 mb-2">Trabaja con Zippy</p>
                 {renderDriverButton()}
-                <button
-                  onClick={() => {
-                    onClose();
-                    if (onOpenProvider) onOpenProvider();
-                    else handleNav('services');
-                  }}
-                  className="w-full flex items-center gap-4 p-3 rounded-lg transition-colors text-left font-medium text-zippy-dark hover:bg-zippy-accent/20"
-                >
-                    <Briefcase className="w-5 h-5" />
-                    <span>Quiero ser Proveedor</span>
-                </button>
             </div>
           </nav>
 

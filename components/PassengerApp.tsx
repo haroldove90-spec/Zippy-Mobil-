@@ -5,7 +5,7 @@ import {
   ArrowLeft, Save, Plus, Wallet, TrendingUp, Truck, Wrench, Siren, Disc, Briefcase,
   HeartPulse, LogOut, DollarSign, Share2, Phone, Award, CheckCircle2, Camera, ThumbsUp, CheckCircle, Car,
   Gift, ChevronDown, ChevronUp, XCircle, Trash2, Home, Building2, AlertCircle, RefreshCw, Receipt, Bell, RotateCcw, Banknote,
-  LifeBuoy, FileText, Zap, Coins, KeyRound, Tag, Users, Edit3
+  LifeBuoy, FileText, Zap, Coins, KeyRound, Tag, Users, Edit3, Radio, Copy, ExternalLink
 } from 'lucide-react';
 import {
   RideStatus,
@@ -29,7 +29,7 @@ import ChatModal from './ChatModal';
 import NotificationToast, { NotificationType } from './NotificationToast';
 import ApplicationStatus from './ApplicationStatus';
 import { supabase } from '../services/supabase';
-import { getSmartPriceAdvice } from '../services/geminiService';
+import { ZIPPY_LOGO_URL } from '../services/branding';
 import {
   ACTIVE_RIDE_STATUSES,
   DEFAULT_TARIFF_CONFIG,
@@ -70,11 +70,7 @@ const SOUNDS = {
   cancel: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3',
 };
 
-const VEHICLE_CATEGORIES: { id: VehicleCategory; label: string; desc: string; seats: string }[] = [
-  { id: 'ECONOMICO', label: 'Económico', desc: 'Tarifa justa', seats: '4' },
-  { id: 'CONFORT', label: 'Confort', desc: 'Autos recientes', seats: '4' },
-  { id: 'XL', label: 'Zippy XL', desc: 'Más espacio', seats: '6' },
-];
+const DEFAULT_VEHICLE_CATEGORY: VehicleCategory = 'ECONOMICO';
 
 const speak = (text: string): void => {
   if ('speechSynthesis' in window) {
@@ -111,7 +107,8 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   const [showRatingModal, setShowRatingModal] = useState(false);   // Paso 7: Evaluación y Propina
   const [finalFare, setFinalFare] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('cash');
-  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>('ECONOMICO');
+  const [vehicleCategory] = useState<VehicleCategory>(DEFAULT_VEHICLE_CATEGORY);
+  const [siguemeModalOpen, setSiguemeModalOpen] = useState(false);
   const [tipAmount, setTipAmount] = useState<number>(0);
   const [rating, setRating] = useState<number>(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -433,20 +430,6 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
     }
   }, [passengerLocation, destinationCoords, status, tariffConfig, vehicleCategory, geofences]);
 
-  // Trigger AI Smart Price Advice gently when destination + price change
-  useEffect(() => {
-    if (status !== RideStatus.IDLE || !destination.trim() || calculatedPrice <= 0) return;
-    const timer = setTimeout(async () => {
-      try {
-        const res = await getSmartPriceAdvice(pickup || 'Mi ubicación', destination, calculatedPrice);
-        if (res?.advice) setSmartAdvice({ advice: res.advice, prob: res.successProbability });
-      } catch {
-        // non-blocking
-      }
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [calculatedPrice, destination, pickup, status]);
-
   const fetchDriverProfile = useCallback(async (driverId: string, price: number, rideId: string) => {
     const { data: driverData } = await supabase.from('profiles').select('*').eq('id', driverId).single();
     const drvInfo: DriverTarifa & { phone?: string } = {
@@ -504,7 +487,6 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       setActiveRide(latest);
       setStatus(latest.status as RideStatus);
       if (latest.payment_method) setPaymentMethod(latest.payment_method);
-      if (latest.vehicle_category) setVehicleCategory(latest.vehicle_category);
       setPickup(latest.pickup_label || '');
       setDestination(latest.destination_label || '');
       setCalculatedPrice(latest.price);
@@ -876,7 +858,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
     );
     const surcharge = findMatchingGeofenceSurcharge(passengerLocation[0], passengerLocation[1], geofences);
     const quote = fareQuote || calculateFareQuote(dist, tariffConfig, vehicleCategory, surcharge);
-    const realPrice = calculatedPrice > 0 ? calculatedPrice : quote.totalFare;
+    const realPrice = quote.totalFare;
 
     if (paymentMethod === 'wallet' && walletBalance < realPrice) {
       showToast('Saldo insuficiente en Billetera. Recarga o cambia método de pago.', 'error');
@@ -918,7 +900,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       setAvailableTarifas([]);
       setCalculatedPrice(realPrice);
       setDestinationCoords(resolvedDestCoords);
-      showToast(`Buscando Zippy (${vehicleCategory}) • PIN: ${pinCode}`, 'info');
+      showToast(`Buscando Zippy • Tarifa fija $${realPrice} • PIN: ${pinCode}`, 'info');
     } catch (err: any) {
       console.error(err);
       showToast('Error al solicitar: ' + (err.message || 'Verifica tu conexión'), 'error');
@@ -1296,28 +1278,51 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       ? (window.location.href = `tel:${selectedDriver.phone}`)
       : showToast('Número no disponible', 'error');
 
-  // --- SHARE LIVE TRIP LINK ---
+  // --- SÍGUEME: LIVE TRIP TRACKING LINK ---
+  const getSiguemeUrl = (): string => {
+    if (!activeRide) return window.location.origin;
+    return `${window.location.origin}/?track=${activeRide.id}`;
+  };
+
+  const getSiguemeShareText = (): string => {
+    if (!activeRide) return '';
+    const trackUrl = getSiguemeUrl();
+    return `🚖 SÍGUEME EN VIVO — Zippy Taxi\nDestino: ${activeRide.destination_label}\nConductor: ${selectedDriver?.name || 'Asignado'} (${selectedDriver?.carModel || 'Unidad Zippy'} • Placas ${selectedDriver?.carPlate || '---'})\nSigue mi ubicación en tiempo real aquí: ${trackUrl}`;
+  };
+
   const handleShareTrip = async () => {
     if (!activeRide) return;
-    const coords = driverLocation || passengerLocation;
-    const mapUrl = coords ? `https://maps.google.com/?q=${coords[0]},${coords[1]}` : window.location.href;
-    const text = `🚖 Viajo en Zippy Taxi hacia ${activeRide.destination_label}.\nConductor: ${selectedDriver?.name || 'Asignado'} (${selectedDriver?.carModel || ''} • Placas ${selectedDriver?.carPlate || '---'}).\nUbicación en vivo: ${mapUrl}`;
+    setSiguemeModalOpen(true);
+  };
 
+  const handleNativeShareSigueme = async () => {
+    if (!activeRide) return;
+    const trackUrl = getSiguemeUrl();
+    const text = getSiguemeShareText();
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Mi viaje en vivo - Zippy Taxi', text, url: mapUrl });
-        showToast('Ubicación del viaje compartida', 'success');
+        await navigator.share({ title: 'SÍGUEME EN VIVO - Zippy Taxi', text, url: trackUrl });
+        showToast('Enlace SÍGUEME compartido en tiempo real', 'success');
       } else {
         await navigator.clipboard.writeText(text);
-        showToast('Enlace de viaje copiado al portapapeles', 'success');
+        showToast('Enlace SÍGUEME copiado al portapapeles', 'success');
       }
     } catch {
       try {
         await navigator.clipboard.writeText(text);
-        showToast('Enlace de viaje copiado al portapapeles', 'success');
+        showToast('Enlace SÍGUEME copiado al portapapeles', 'success');
       } catch {
-        showToast('No se pudo compartir automáticamente.', 'warning');
+        showToast('Copia el enlace manualmente desde esta ventana.', 'warning');
       }
+    }
+  };
+
+  const handleCopySiguemeLink = async () => {
+    try {
+      await navigator.clipboard.writeText(getSiguemeUrl());
+      showToast('Enlace SÍGUEME copiado', 'success');
+    } catch {
+      showToast('No se pudo copiar automáticamente.', 'warning');
     }
   };
 
@@ -1847,9 +1852,9 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
             >
               <div className="flex justify-between items-center mb-4">
                 <img
-                  src="https://daloocomercializadora.com.mx/zippyicono.png"
+                  src={ZIPPY_LOGO_URL}
                   alt="Zippy Taxi"
-                  className="h-6 object-contain opacity-70"
+                  className="h-6 object-contain opacity-80"
                 />
                 <div className="text-right">
                   <span className="text-[10px] font-bold text-gray-400 uppercase">
@@ -2153,39 +2158,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
           </button>
         </div>
 
-        <div className="bg-black text-white p-5 rounded-[28px] shadow-lg border border-[#F5B901]/30 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-black text-[#F5B901] text-xs uppercase tracking-widest">
-                Auxilio Vial en Tiempo Real
-              </h4>
-              <p className="text-[11px] text-white/70 font-medium mt-0.5">
-                Envía una solicitud directa a Proveedores (Grúa / Mecánico) conectados
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const locLabel = pickup || (passengerLocation ? `${passengerLocation[0].toFixed(4)}, ${passengerLocation[1].toFixed(4)}` : 'Ubicación actual');
-              const { error } = await supabase.from('provider_requests').insert({
-                customer_name: userProfile.name || 'Pasajero Zippy Taxi',
-                description: 'Solicitud de auxilio vial / grúa desde la app de pasajero',
-                location_label: locLabel,
-                price: 350,
-                status: 'pending',
-              });
-              if (error) {
-                showToast('No se pudo enviar auxilio vial: ' + error.message, 'error');
-              } else {
-                showToast('Solicitud de auxilio vial enviada a proveedores cercanos.', 'success');
-              }
-            }}
-            className="w-full py-3.5 rounded-2xl bg-[#F5B901] hover:bg-[#005EDD] hover:text-white text-black font-black text-xs uppercase tracking-wider transition-colors"
-          >
-            Solicitar Grúa / Mecánico Ahora
-          </button>
-        </div>
+        {/* Auxilio Vial reservado exclusivamente para conductores */}
 
         {supportTickets.length > 0 && (
           <div className="bg-white p-5 rounded-[28px] shadow-sm border border-gray-100 space-y-3">
@@ -2293,7 +2266,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
           {status === RideStatus.IDLE && (
             <div className="pointer-events-auto bg-white rounded-t-[40px] p-6 shadow-2xl border-t border-gray-100 animate-slide-up pb-8 max-h-[75vh] overflow-y-auto">
               <div className="text-center mb-4">
-                <img src="https://daloocomercializadora.com.mx/zippylogo.png" alt="Zippy Taxi" className="h-8 mx-auto mb-1 object-contain" />
+                <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-10 mx-auto mb-1 object-contain" />
                 <h2 className="text-xl font-black text-zippy-dark tracking-tight">
                   ¿A dónde <span className="text-zippy-main">vamos?</span>
                 </h2>
@@ -2358,55 +2331,32 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                 </div>
               </div>
 
-              {/* Categoría de vehículo */}
-              <div className="grid grid-cols-3 gap-2 mb-4">
-                {VEHICLE_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setVehicleCategory(cat.id)}
-                    className={`p-2.5 rounded-2xl border-2 text-left transition-all ${
-                      vehicleCategory === cat.id
-                        ? 'bg-zippy-main/15 border-zippy-dark shadow-sm'
-                        : 'bg-gray-50 border-gray-100 hover:border-gray-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <Car size={16} className="text-zippy-dark" />
-                      <span className="text-[9px] font-black text-gray-400">{cat.seats}p</span>
-                    </div>
-                    <p className="font-black text-zippy-dark text-xs mt-1">{cat.label}</p>
-                    <p className="text-[9px] font-bold text-gray-400">{cat.desc}</p>
-                  </button>
-                ))}
-              </div>
-
-              {/* Tarifa + Distancia + ETA */}
-              <div className="flex items-center justify-between mb-4 bg-gray-50 p-3.5 rounded-2xl">
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl font-black text-zippy-dark">$</span>
-                  <input
-                    type="number"
-                    value={calculatedPrice}
-                    onChange={(e) => setCalculatedPrice(Number(e.target.value))}
-                    className="bg-transparent text-2xl font-black text-zippy-dark outline-none w-20"
-                  />
+              {/* Tarifa Predeterminada Fija (Sin ofertas ni selección de categoría) */}
+              <div className="flex items-center justify-between mb-4 bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                <div>
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
+                    Tarifa Predeterminada
+                  </span>
+                  <div className="flex items-baseline gap-1 mt-0.5">
+                    <span className="text-3xl font-black text-zippy-dark">
+                      ${fareQuote ? fareQuote.totalFare : calculatedPrice || tariffConfig.minFare}
+                    </span>
+                    <span className="text-[10px] font-black text-gray-500 uppercase">MXN</span>
+                  </div>
                 </div>
                 <div className="text-right">
                   {fareQuote ? (
-                    <span className="text-[10px] font-black text-zippy-dark block">
+                    <span className="text-[11px] font-black text-zippy-dark block">
                       {fareQuote.distanceKm} km • ~{fareQuote.estimatedMinutes} min
                     </span>
                   ) : (
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
-                      TU TARIFA
+                    <span className="text-[10px] font-black text-[#005EDD] uppercase tracking-wider block">
+                      Precio Fijo Oficial
                     </span>
                   )}
-                  {smartAdvice && (
-                    <span className="text-[9px] font-bold text-zippy-dark/70 block max-w-[170px] truncate">
-                      {smartAdvice.advice}
-                    </span>
-                  )}
+                  <span className="text-[9px] font-bold text-gray-400 block mt-0.5">
+                    Sin subastas ni recargos ocultos
+                  </span>
                 </div>
               </div>
 
@@ -2490,23 +2440,23 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto">
-                {availableTarifas.length > 0 ? (
-                  <OffersList
-                    tarifas={availableTarifas}
-                    onAccept={handleAcceptTarifa}
-                    onDecline={(id) => setAvailableTarifas((prev) => prev.filter((o) => o.id !== id))}
-                    onViewProfile={setViewingDriver}
-                  />
-                ) : (
-                  <div className="space-y-3 pb-10 p-1 flex flex-col items-center justify-center h-full">
-                    <div className="text-center mb-4">
-                      <Loader2 className="w-12 h-12 text-zippy-dark animate-spin mx-auto mb-4" />
-                      <p className="text-sm font-bold text-gray-500 animate-pulse">
-                        Buscando conductores cercanos...
-                      </p>
-                    </div>
+                <div className="space-y-4 pb-10 p-2 flex flex-col items-center justify-center h-full text-center">
+                  <Loader2 className="w-12 h-12 text-[#005EDD] animate-spin mx-auto" />
+                  <div>
+                    <p className="text-sm font-black text-zippy-dark">
+                      Buscando conductor disponible...
+                    </p>
+                    <p className="text-xs font-bold text-gray-500 mt-1">
+                      Tarifa predeterminada fija:{' '}
+                      <span className="text-zippy-dark font-black">
+                        ${activeRide?.price || calculatedPrice} MXN
+                      </span>
+                    </p>
+                    <p className="text-[11px] font-semibold text-gray-400 mt-1">
+                      Tu unidad será asignada automáticamente en cuanto un conductor acepte el servicio.
+                    </p>
                   </div>
-                )}
+                </div>
               </div>
               <div className="pt-4 border-t border-gray-100">
                 <button
@@ -2667,10 +2617,10 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                     </button>
                     <button
                       onClick={handleShareTrip}
-                      className="flex flex-col items-center justify-center p-3 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
+                      className="flex flex-col items-center justify-center p-3 bg-[#005EDD] text-white rounded-2xl shadow-md shadow-[#005EDD]/30 active:scale-95 transition-transform"
                     >
-                      <Share2 size={20} className="text-zippy-dark mb-1" />
-                      <span className="text-[8px] font-black uppercase text-gray-500">Compartir</span>
+                      <Radio size={20} className="mb-1 animate-pulse" />
+                      <span className="text-[8px] font-black uppercase">Sígueme</span>
                     </button>
                     <button
                       onClick={handleTriggerSOS}
@@ -2823,12 +2773,110 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
         counterpartPhone={selectedDriver?.phone}
       />
 
+      {/* MODAL SÍGUEME — COMPARTIR UBICACIÓN EN TIEMPO REAL */}
+      {siguemeModalOpen && activeRide && (
+        <div className="fixed inset-0 z-[135] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white w-full max-w-md rounded-[32px] p-6 shadow-2xl border-t-4 border-[#005EDD] relative space-y-4">
+            <button
+              type="button"
+              onClick={() => setSiguemeModalOpen(false)}
+              className="absolute top-4 right-4 p-2 bg-gray-100 rounded-full text-gray-500 hover:text-black"
+            >
+              <X size={18} />
+            </button>
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-[#005EDD]/10 text-[#005EDD] flex items-center justify-center">
+                <Radio size={24} className="animate-pulse" />
+              </div>
+              <div>
+                <h3 className="font-black text-lg text-black uppercase leading-tight">SÍGUEME en Vivo</h3>
+                <p className="text-xs font-semibold text-gray-500">
+                  Comparte tu ubicación y ruta en tiempo real
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-gray-50 p-3 rounded-2xl border border-gray-200 flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={getSiguemeUrl()}
+                className="bg-transparent text-xs font-mono font-bold text-gray-700 w-full outline-none truncate"
+              />
+              <button
+                type="button"
+                onClick={handleCopySiguemeLink}
+                className="p-2 bg-black text-[#F5B901] rounded-xl shrink-0"
+                title="Copiar enlace"
+              >
+                <Copy size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleNativeShareSigueme}
+                className="py-3.5 rounded-2xl bg-[#005EDD] text-white font-black text-xs uppercase flex items-center justify-center gap-2 shadow-lg"
+              >
+                <Share2 size={16} /> Compartir
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(getSiguemeShareText())}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-3.5 rounded-2xl bg-green-600 text-white font-black text-xs uppercase flex items-center justify-center gap-2 shadow-lg"
+              >
+                WhatsApp <ExternalLink size={14} />
+              </a>
+            </div>
+
+            {trustedContacts.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-gray-100">
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                  Enviar rápido a Contactos de Confianza
+                </p>
+                <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                  {trustedContacts.map((c) => {
+                    const cleanPhone = (c.phone || '').replace(/[^0-9]/g, '');
+                    return (
+                      <a
+                        key={c.id}
+                        href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(getSiguemeShareText())}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between p-2.5 bg-green-50 border border-green-100 rounded-xl hover:bg-green-100 transition-colors"
+                      >
+                        <div>
+                          <p className="text-xs font-black text-black">{c.name}</p>
+                          <p className="text-[10px] font-bold text-gray-500">{c.phone}</p>
+                        </div>
+                        <span className="text-[10px] font-black text-green-700 uppercase">Enviar →</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <a
+              href={getSiguemeUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 rounded-xl bg-gray-100 text-gray-700 font-black text-[11px] uppercase flex items-center justify-center gap-1.5"
+            >
+              Ver mapa en vivo <ExternalLink size={13} />
+            </a>
+          </div>
+        </div>
+      )}
+
       {!isAuthenticated && (
         <div className="fixed inset-0 z-[100] bg-zippy-dark/95 backdrop-blur-xl flex items-center justify-center p-6 animate-fade-in">
           <div className="bg-white p-8 rounded-[40px] w-full max-w-sm shadow-2xl overflow-hidden relative">
             <div className="absolute top-0 left-0 w-full h-2 bg-zippy-main"></div>
             <div className="text-center mb-8">
-              <img src="https://daloocomercializadora.com.mx/zippylogo.png" alt="Zippy Taxi" className="h-12 mx-auto mb-4 object-contain" />
+              <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-16 mx-auto mb-4 object-contain" />
               <h2 className="text-2xl font-black text-zippy-dark uppercase tracking-tight">
                 {authMode === 'login' ? 'Bienvenido' : 'Crear Cuenta'}
               </h2>

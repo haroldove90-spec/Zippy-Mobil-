@@ -5,11 +5,13 @@ import {
   User, History, Wallet, ChevronRight, Camera, Save, MapPin, Calendar, Clock,
   ArrowLeft, Mail, ShieldCheck, CreditCard, Filter, Eye, EyeOff, Smartphone, Shield, Wind, VolumeX, AlertOctagon,
   Gift, Trash2, Share2, Siren, MessageSquare, Car, ChevronDown, ChevronUp,
-  XCircle, CheckSquare, Zap, Check, CheckCircle2, RotateCcw, RefreshCw, KeyRound, Edit3, Banknote, ExternalLink
+  XCircle, CheckSquare, Zap, Check, CheckCircle2, RotateCcw, RefreshCw, KeyRound, Edit3, Banknote, ExternalLink,
+  Truck, Wrench, Disc, HeartPulse
 } from 'lucide-react';
 import MapVisual from './MapVisual';
-import { RideStatus, Ride } from '../types';
+import { RideStatus, Ride, ProviderCategory } from '../types';
 import { supabase } from '../services/supabase';
+import { ZIPPY_LOGO_URL } from '../services/branding';
 import DriverRegistration from './DriverRegistration';
 import ChatModal from './ChatModal';
 import EmergencyDirectory from './EmergencyDirectory';
@@ -55,7 +57,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
-  const [view, setView] = useState<'home' | 'history' | 'profile' | 'wallet'>('home');
+  const [view, setView] = useState<'home' | 'roadside' | 'history' | 'profile' | 'wallet'>('home');
   const [rideStatus, setRideStatus] = useState<RideStatus>(RideStatus.IDLE);
   const [loading, setLoading] = useState(false);
   const [availableRides, setAvailableRides] = useState<Ride[]>([]);
@@ -79,7 +81,14 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   const [selectedRequest, setSelectedRequest] = useState<Ride | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
-  const [sosActive, setSosActive] = useState(false);
+
+  // Auxilio Vial exclusivo para conductores
+  const [roadsideCategory, setRoadsideCategory] = useState<ProviderCategory>('GRUA');
+  const [roadsideNote, setRoadsideNote] = useState('');
+  const [roadsideLoading, setRoadsideLoading] = useState(false);
+  const [myRoadsideRequests, setMyRoadsideRequests] = useState<
+    { id: string; description: string; location_label: string; price: number; status: string; created_at?: string }[]
+  >([]);
 
   // PIN Validation, Swipe-to-Start & Waiting Timer
   const [enteredPin, setEnteredPin] = useState('');
@@ -106,7 +115,6 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
 
   const [currentLocation, setCurrentLocation] = useState<[number, number] | undefined>(undefined);
   const [gpsError, setGpsError] = useState(false);
-  const [negotiationPrices, setNegotiationPrices] = useState<{ [key: string]: number }>({});
 
   const [driverProfile, setDriverProfile] = useState({
     id: '',
@@ -325,7 +333,6 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     setPassengerRating(5);
     setPassengerRatingTags([]);
     setView('home');
-    setNegotiationPrices({});
 
     const fetchRequesting = async () => {
       const { data } = await supabase.from('rides').select('*').eq('status', RideStatus.REQUESTING);
@@ -497,7 +504,6 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           .map(enrichRideWithLocalMeta)
           .filter((r) => !ignored.includes(r.id));
         setAvailableRides(valid);
-        valid.forEach((r) => setNegotiationPrices((prev) => ({ ...prev, [r.id]: r.price })));
       }
 
       const { data: activeList } = await supabase
@@ -574,7 +580,6 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             if (prev.find((r) => r.id === newRide.id)) return prev;
             return [newRide, ...prev];
           });
-          setNegotiationPrices((prev) => ({ ...prev, [newRide.id]: newRide.price }));
           if (newRide.passenger_id) fetchPassengerDetails(newRide.passenger_id);
           setNewRequestAlert(newRide);
         }
@@ -779,7 +784,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       return;
     }
     setLoading(true);
-    const agreedPrice = negotiationPrices[target.id] || target.price;
+    const agreedPrice = target.price;
     try {
       const { data: claimed, error } = await supabase
         .from('rides')
@@ -997,22 +1002,78 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     a.click();
   };
 
-  const handleTriggerSOS = async () => {
-    if (!activeRide || !currentLocation) return;
-    if (!(await appConfirm('¿CONFIRMAS QUE ESTÁS EN PELIGRO? Se enviará alerta SOS al centro de control.', 'Alerta SOS'))) return;
+  // --- AUXILIO VIAL EXCLUSIVO PARA CONDUCTORES ---
+  const fetchDriverRoadsideRequests = useCallback(async () => {
+    const driverTag = driverProfile.name ? `${driverProfile.name}` : '';
+    const { data } = await supabase
+      .from('provider_requests')
+      .select('id, description, location_label, price, status, created_at, customer_name')
+      .order('created_at', { ascending: false })
+      .limit(10);
+    if (data) {
+      const mine = driverTag
+        ? data.filter((r: any) => (r.customer_name || '').includes(driverTag) || (r.customer_name || '').includes(driverProfile.carPlate || '___'))
+        : data;
+      setMyRoadsideRequests(mine);
+    }
+  }, [driverProfile.name, driverProfile.carPlate]);
+
+  useEffect(() => {
+    if (view !== 'roadside' || !isAuthenticated) return;
+    fetchDriverRoadsideRequests();
+    const channel = supabase
+      .channel('driver-roadside-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'provider_requests' }, () => {
+        fetchDriverRoadsideRequests();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [view, isAuthenticated, fetchDriverRoadsideRequests]);
+
+  const handleRequestRoadsideAssistance = async () => {
+    const categoryMeta: Record<ProviderCategory, { label: string; basePrice: number }> = {
+      GRUA: { label: 'Grúa / Remolque', basePrice: 450 },
+      MECANICO: { label: 'Auxilio Mecánico', basePrice: 350 },
+      LLANTERA: { label: 'Llantera Móvil', basePrice: 250 },
+      AMBULANCIA: { label: 'Ambulancia / Emergencia Médica', basePrice: 500 },
+      SEGURO: { label: 'Ajustador de Seguro', basePrice: 0 },
+    };
+    const meta = categoryMeta[roadsideCategory];
+    setRoadsideLoading(true);
     try {
-      await updateRideResilient(activeRide.id, {
-        sos_active: true,
-        sos_triggered_by: driverProfile.id,
-        sos_at: new Date().toISOString(),
-        sos_lat: currentLocation[0],
-        sos_lng: currentLocation[1],
+      const locLabel = currentLocation
+        ? `GPS: ${currentLocation[0].toFixed(5)}, ${currentLocation[1].toFixed(5)}`
+        : 'Ubicación actual del conductor';
+      const unitInfo = [
+        driverProfile.name || 'Conductor Zippy',
+        driverProfile.taxiNumber ? `Econ. ${driverProfile.taxiNumber}` : '',
+        driverProfile.carPlate ? `Placas ${driverProfile.carPlate}` : '',
+      ]
+        .filter(Boolean)
+        .join(' • ');
+
+      const fullDesc = `[${meta.label}] ${driverProfile.carModel || 'Unidad Zippy'}${
+        roadsideNote.trim() ? ` — ${roadsideNote.trim()}` : ' — Solicitud de auxilio vial en ruta'
+      }`;
+
+      const { error } = await supabase.from('provider_requests').insert({
+        customer_name: unitInfo,
+        description: fullDesc,
+        location_label: locLabel,
+        price: meta.basePrice,
+        status: 'pending',
       });
-      setSosActive(true);
-      showToast('ALERTA SOS ENVIADA.', 'error');
-      setEmergencyOpen(true);
+      if (error) throw error;
+
+      setRoadsideNote('');
+      showToast(`Solicitud de ${meta.label} enviada a proveedores con convenio.`, 'success');
+      fetchDriverRoadsideRequests();
     } catch (err: any) {
-      showToast('Error: ' + err.message, 'error');
+      showToast('No se pudo enviar auxilio vial: ' + (err.message || 'Error de conexión'), 'error');
+    } finally {
+      setRoadsideLoading(false);
     }
   };
 
@@ -1153,7 +1214,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   const renderPassengerModal = () => {
     const target = selectedRequest || newRequestAlert;
     if (!target) return null;
-    const price = negotiationPrices[target.id] || target.price;
+    const price = target.price;
     const distToPickup =
       currentLocation && target.pickup_lat && target.pickup_lng
         ? calculateHaversineKm(currentLocation[0], currentLocation[1], target.pickup_lat, target.pickup_lng)
@@ -1192,8 +1253,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                 {requestPassenger?.name || 'Nuevo Pasajero'}
               </h2>
               <p className="text-zippy-main text-xs font-bold mt-0.5">
-                ★ {requestPassenger?.rating?.toFixed(1) || '5.0'} •{' '}
-                {target.vehicle_category || 'ECONOMICO'} •{' '}
+                ★ {requestPassenger?.rating?.toFixed(1) || '5.0'} • Tarifa Fija •{' '}
                 {target.payment_method === 'card'
                   ? 'Tarjeta'
                   : target.payment_method === 'wallet'
@@ -1207,7 +1267,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             <div className="flex justify-between items-center bg-gray-50 p-4 rounded-3xl border-2 border-gray-100 shadow-sm">
               <div className="flex flex-col">
                 <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                  GANANCIA ESTIMADA
+                  TARIFA ESTABLECIDA
                 </span>
                 <span className="text-5xl font-black text-zippy-dark tracking-tighter leading-none">
                   ${price}
@@ -1619,7 +1679,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           isVisible={toast.visible}
           onClose={() => setToast({ ...toast, visible: false })}
         />
-        <img src="https://daloocomercializadora.com.mx/zippylogo.png" alt="Zippy Taxi" className="h-16 mb-6 object-contain" />
+        <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-20 mb-6 object-contain" />
         <div className="bg-white p-6 rounded-[32px] w-full max-w-sm shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-1.5 bg-[#F5B901]"></div>
           <h2 className="text-lg font-black text-center text-zippy-dark mb-4 uppercase tracking-widest">
@@ -1764,6 +1824,118 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       {view === 'history' && renderHistory()}
       {view === 'wallet' && renderWallet()}
 
+      {/* AUXILIO VIAL EXCLUSIVO PARA CONDUCTORES */}
+      {view === 'roadside' && (
+        <div className="absolute inset-0 z-40 bg-gray-50 flex flex-col overflow-y-auto pb-28 animate-fade-in">
+          <div className="bg-black text-white p-6 pt-8 rounded-b-[36px] shadow-xl relative sticky top-0 z-10 border-b-2 border-[#F5B901]">
+            <button
+              type="button"
+              onClick={() => setView('home')}
+              className="absolute top-6 left-4 p-2 bg-white/10 rounded-full hover:bg-white/20"
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <h2 className="text-xl font-black text-center uppercase tracking-tight text-[#F5B901]">
+              Auxilio Vial
+            </h2>
+            <p className="text-center text-white/60 text-[10px] font-bold uppercase tracking-widest mt-1">
+              Exclusivo para Conductores Zippy • Proveedores con Convenio
+            </p>
+          </div>
+
+          <div className="p-5 space-y-5">
+            <div className="bg-white rounded-[28px] p-5 shadow-sm border border-gray-100 space-y-4">
+              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                Selecciona el tipo de asistencia
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { id: 'GRUA' as ProviderCategory, label: 'Grúa / Remolque', icon: Truck },
+                  { id: 'MECANICO' as ProviderCategory, label: 'Mecánico', icon: Wrench },
+                  { id: 'LLANTERA' as ProviderCategory, label: 'Llantera Móvil', icon: Disc },
+                  { id: 'AMBULANCIA' as ProviderCategory, label: 'Ambulancia', icon: HeartPulse },
+                  { id: 'SEGURO' as ProviderCategory, label: 'Ajustador Seguro', icon: Shield },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setRoadsideCategory(opt.id)}
+                    className={`p-3.5 rounded-2xl border-2 flex items-center gap-2.5 text-left transition-all ${
+                      roadsideCategory === opt.id
+                        ? 'bg-[#F5B901]/20 border-black text-black shadow-sm'
+                        : 'bg-gray-50 border-gray-100 text-gray-600'
+                    }`}
+                  >
+                    <opt.icon size={18} className="shrink-0" />
+                    <span className="text-xs font-black leading-tight">{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">
+                  Describe la falla o ubicación de referencia (opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={roadsideNote}
+                  onChange={(e) => setRoadsideNote(e.target.value)}
+                  placeholder="Ej: Llanta ponchada en Periférico Norte, dirección sur..."
+                  className="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-black outline-none focus:border-[#005EDD] resize-none"
+                />
+              </div>
+
+              <div className="bg-blue-50 border border-blue-100 rounded-2xl p-3 text-[11px] font-bold text-[#005EDD] flex items-center gap-2">
+                <MapPin size={15} className="shrink-0" />
+                <span>
+                  {currentLocation
+                    ? `GPS adjunto: ${currentLocation[0].toFixed(4)}, ${currentLocation[1].toFixed(4)}`
+                    : 'Se enviará tu última ubicación conocida'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={roadsideLoading}
+                onClick={handleRequestRoadsideAssistance}
+                className="w-full py-4 rounded-2xl bg-black text-[#F5B901] hover:bg-[#005EDD] hover:text-white font-black text-xs uppercase tracking-widest shadow-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {roadsideLoading ? <Loader2 size={18} className="animate-spin" /> : <Truck size={18} />}
+                Solicitar Auxilio Vial Ahora
+              </button>
+            </div>
+
+            {myRoadsideRequests.length > 0 && (
+              <div className="bg-white rounded-[28px] p-5 shadow-sm border border-gray-100 space-y-3">
+                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                  Mis Solicitudes Recientes
+                </h4>
+                {myRoadsideRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-3.5 rounded-2xl bg-gray-50 border border-gray-100 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-black">{req.description}</p>
+                      <p className="text-[10px] font-bold text-gray-500 mt-0.5 truncate">{req.location_label}</p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                        req.status === 'accepted'
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-yellow-100 text-yellow-800'
+                      }`}
+                    >
+                      {req.status === 'accepted' ? 'En camino' : 'Buscando'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {showSuccessOverlay && (
         <div className="fixed inset-0 z-[10000] bg-green-500 flex flex-col items-center justify-center animate-fade-in">
           <div className="w-32 h-32 bg-white rounded-full flex items-center justify-center mb-6 animate-bounce shadow-2xl">
@@ -1771,20 +1943,6 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           </div>
           <h1 className="text-5xl font-black text-white uppercase tracking-tighter text-center">¡ÉXITO!</h1>
           <p className="text-white/80 font-bold text-xl mt-2 tracking-widest uppercase">Viaje Aceptado</p>
-        </div>
-      )}
-
-      {sosActive && (
-        <div className="absolute inset-0 z-[500] bg-red-600 flex flex-col items-center justify-center text-center p-6 animate-pulse">
-          <Siren size={80} className="text-white mb-6 animate-bounce" />
-          <h1 className="text-4xl font-black text-white mb-2 uppercase tracking-tighter">¡ALERTA SOS!</h1>
-          <p className="text-white/90 font-bold text-lg mb-8 max-w-xs">Ubicación enviada a seguridad.</p>
-          <button
-            onClick={() => setSosActive(false)}
-            className="text-white/60 font-bold text-xs mt-4 underline"
-          >
-            Falsa alarma
-          </button>
         </div>
       )}
 
@@ -1893,11 +2051,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     <div className="flex justify-between items-center">
                       <div>
                         <span className="text-[9px] font-black uppercase bg-zippy-main/20 text-zippy-dark px-2 py-0.5 rounded">
-                          {ride.vehicle_category || 'ECONOMICO'} •{' '}
-                          {ride.payment_method === 'card' ? 'Tarjeta' : 'Efectivo'}
+                          Tarifa Fija • {ride.payment_method === 'card' ? 'Tarjeta' : 'Efectivo'}
                         </span>
                         <h4 className="font-black text-zippy-dark text-3xl tracking-tighter mt-1">
-                          ${negotiationPrices[ride.id] || ride.price}
+                          ${ride.price}
                         </h4>
                       </div>
                       <button
@@ -2024,11 +2181,11 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                 <span className="text-[8px] font-black uppercase text-gray-500">Share</span>
               </button>
               <button
-                onClick={handleTriggerSOS}
-                className="flex flex-col items-center justify-center p-2.5 bg-red-600 text-white rounded-2xl shadow-lg shadow-red-600/30 active:scale-90 transition-transform"
+                onClick={() => setView('roadside')}
+                className="flex flex-col items-center justify-center p-2.5 bg-black text-[#F5B901] rounded-2xl shadow-lg active:scale-90 transition-transform"
               >
-                <Siren size={18} className="mb-1 animate-pulse" />
-                <span className="text-[8px] font-black uppercase">SOS</span>
+                <Truck size={18} className="mb-1" />
+                <span className="text-[8px] font-black uppercase">Auxilio</span>
               </button>
             </div>
 
@@ -2154,42 +2311,51 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             </div>
           </div>
         ) : (
-          <div className="pointer-events-auto bg-[#000000]/95 backdrop-blur-2xl rounded-[36px] p-2.5 flex items-center justify-between shadow-2xl border border-white/10 mx-2 mb-2">
+          <div className="pointer-events-auto bg-[#000000]/95 backdrop-blur-2xl rounded-[36px] p-2 flex items-center justify-between shadow-2xl border border-white/10 mx-2 mb-2">
             <button
               onClick={() => setView('home')}
-              className={`flex-1 flex flex-col items-center py-3.5 rounded-2xl transition-all ${
+              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
                 view === 'home' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
               }`}
             >
-              <Map size={22} />
-              <span className="text-[8px] font-black uppercase mt-1.5 tracking-widest">En Turno</span>
+              <Map size={20} />
+              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">En Turno</span>
+            </button>
+            <button
+              onClick={() => setView('roadside')}
+              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
+                view === 'roadside' ? 'bg-[#F5B901] text-black shadow-lg' : 'text-white/50 hover:text-white/80'
+              }`}
+            >
+              <Truck size={20} />
+              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Auxilio</span>
             </button>
             <button
               onClick={() => setView('history')}
-              className={`flex-1 flex flex-col items-center py-3.5 rounded-2xl transition-all ${
+              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
                 view === 'history' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
               }`}
             >
-              <History size={22} />
-              <span className="text-[8px] font-black uppercase mt-1.5 tracking-widest">Viajes</span>
+              <History size={20} />
+              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Viajes</span>
             </button>
             <button
               onClick={() => setView('wallet')}
-              className={`flex-1 flex flex-col items-center py-3.5 rounded-2xl transition-all ${
+              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
                 view === 'wallet' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
               }`}
             >
-              <Wallet size={22} />
-              <span className="text-[8px] font-black uppercase mt-1.5 tracking-widest">Pagos</span>
+              <Wallet size={20} />
+              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Pagos</span>
             </button>
             <button
               onClick={() => setView('profile')}
-              className={`flex-1 flex flex-col items-center py-3.5 rounded-2xl transition-all ${
+              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
                 view === 'profile' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
               }`}
             >
-              <User size={22} />
-              <span className="text-[8px] font-black uppercase mt-1.5 tracking-widest">Perfil</span>
+              <User size={20} />
+              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Perfil</span>
             </button>
           </div>
         )}

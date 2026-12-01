@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Download, X, Smartphone } from 'lucide-react';
+import { ZIPPY_LOGO_URL } from '../services/branding';
 
 const InstallPwaPopup: React.FC = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -68,13 +69,11 @@ const InstallPwaPopup: React.FC = () => {
         </button>
 
         <div className="relative z-10 flex flex-col items-center mt-4">
-            <div className="w-24 h-24 bg-black rounded-2xl p-2 shadow-lg -mt-12 mb-4 border-2 border-[#F5B901]">
-                <img 
-                    src="https://daloocomercializadora.com.mx/zippyicono.png" 
-                    alt="Zippy Taxi Icon" 
-                    className="w-full h-full object-contain rounded-xl"
-                />
-            </div>
+            <img
+                src={ZIPPY_LOGO_URL}
+                alt="Zippy Taxi"
+                className="h-20 w-auto object-contain -mt-10 mb-3 drop-shadow-lg"
+            />
 
             <h2 className="text-xl font-bold text-zippy-dark text-center mb-1">
                 Instala Zippy Taxi

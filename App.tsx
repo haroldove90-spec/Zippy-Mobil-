@@ -8,10 +8,20 @@ import AdminDashboard from './components/AdminDashboard';
 import ProviderApp from './components/ProviderApp';
 import InstallPwaPopup from './components/InstallPwaPopup';
 import GlobalDialogHost from './components/GlobalDialogHost';
+import LiveTrackView from './components/LiveTrackView';
 import { supabase } from './services/supabase';
+import { ZIPPY_LOGO_URL } from './services/branding';
 
 function App() {
-  const [showSplash, setShowSplash] = useState(true);
+  const [trackingRideId, setTrackingRideId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const track = params.get('track');
+    return track && track.trim() ? track.trim() : null;
+  });
+  const [showSplash, setShowSplash] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return !params.get('track');
+  });
   const [role, setRole] = useState<UserRole | null>(null);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
   
@@ -75,11 +85,27 @@ function App() {
     return () => clearTimeout(timer);
   }, []);
 
+  if (trackingRideId) {
+    return (
+      <>
+        <LiveTrackView
+          rideId={trackingRideId}
+          onExit={() => {
+            window.history.replaceState({}, '', '/');
+            setTrackingRideId(null);
+            setShowSplash(false);
+          }}
+        />
+        <GlobalDialogHost />
+      </>
+    );
+  }
+
   if (showSplash) {
     return (
       <div className="fixed inset-0 z-[100] bg-black flex items-center justify-center p-8 overflow-hidden">
         <img
-          src="https://daloocomercializadora.com.mx/zippylogo.png"
+          src={ZIPPY_LOGO_URL}
           alt="Zippy Taxi"
           className="w-72 max-w-[80vw] h-auto object-contain animate-fade-in"
         />
@@ -205,7 +231,7 @@ function App() {
 
         <div className="z-10 text-center mb-8 flex flex-col items-center">
           <img
-            src="https://daloocomercializadora.com.mx/zippylogo.png"
+            src={ZIPPY_LOGO_URL}
             alt="Zippy Taxi"
             className="h-24 md:h-28 w-auto object-contain mb-4"
           />
@@ -252,7 +278,7 @@ function App() {
               </div>
               <div className="text-left">
                   <h3 className="font-bold text-black text-lg">Soy Proveedor</h3>
-                  <p className="text-xs text-gray-600 group-hover:text-black/75 transition-colors">Grúas, Mecánicos, Seguros...</p>
+                  <p className="text-xs text-gray-600 group-hover:text-black/75 transition-colors">Empresas con convenio</p>
               </div>
           </button>
 

@@ -573,4 +573,204 @@ BEGIN
   END LOOP;
 END $$;
 
+-- 10. FUNCIONES SEGURAS: "SÍGUEME" EN TIEMPO REAL Y ALTA DE PROVEEDORES SOLO POR ADMINISTRADOR
+
+-- 10A. Lectura pública de solo-rastreo para enlace "SÍGUEME" (?track=<ride_id>)
+CREATE OR REPLACE FUNCTION public.get_public_ride_tracking(p_ride_id UUID)
+RETURNS TABLE (
+  ride_id UUID,
+  status TEXT,
+  pickup_label TEXT,
+  destination_label TEXT,
+  pickup_lat DOUBLE PRECISION,
+  pickup_lng DOUBLE PRECISION,
+  dest_lat DOUBLE PRECISION,
+  dest_lng DOUBLE PRECISION,
+  driver_lat DOUBLE PRECISION,
+  driver_lng DOUBLE PRECISION,
+  driver_name TEXT,
+  car_model TEXT,
+  car_plate TEXT,
+  car_color TEXT,
+  taxi_number TEXT,
+  sos_active BOOLEAN,
+  updated_at TIMESTAMPTZ
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    r.id AS ride_id,
+    r.status::TEXT,
+    r.pickup_label,
+    r.destination_label,
+    r.pickup_lat,
+    r.pickup_lng,
+    r.dest_lat,
+    r.dest_lng,
+    COALESCE(r.driver_lat, p.lat) AS driver_lat,
+    COALESCE(r.driver_lng, p.lng) AS driver_lng,
+    p.full_name AS driver_name,
+    p.car_model,
+    p.car_plate,
+    p.car_color,
+    p.taxi_number,
+    COALESCE(r.sos_active, FALSE) AS sos_active,
+    r.created_at AS updated_at
+  FROM public.rides r
+  LEFT JOIN public.profiles p ON p.id = r.driver_id
+  WHERE r.id = p_ride_id
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_public_ride_tracking(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_ride_tracking(UUID) TO anon, authenticated;
+
+-- 10B. Alta exclusiva de Proveedores con Convenio por el Administrador (sin cerrar sesión del Admin)
+CREATE OR REPLACE FUNCTION public.admin_create_provider(
+  p_full_name TEXT,
+  p_email TEXT,
+  p_password TEXT,
+  p_phone TEXT DEFAULT '',
+  p_service_type TEXT DEFAULT 'GRUA'
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_email TEXT := LOWER(TRIM(p_email));
+  v_user_id UUID;
+  v_hash TEXT;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Solo el Administrador puede dar de alta proveedores con convenio.';
+  END IF;
+
+  IF LENGTH(TRIM(COALESCE(p_full_name, ''))) < 2 THEN
+    RAISE EXCEPTION 'El nombre de la empresa es obligatorio.';
+  END IF;
+
+  IF v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' THEN
+    RAISE EXCEPTION 'Correo o usuario de acceso inválido.';
+  END IF;
+
+  IF LENGTH(COALESCE(p_password, '')) < 6 THEN
+    RAISE EXCEPTION 'La contraseña debe tener al menos 6 caracteres.';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM auth.users WHERE email = v_email) THEN
+    RAISE EXCEPTION 'Ya existe una cuenta registrada con ese usuario/correo.';
+  END IF;
+
+  v_user_id := gen_random_uuid();
+  v_hash := crypt(p_password, gen_salt('bf', 10));
+
+  INSERT INTO auth.users (
+    instance_id,
+    id,
+    aud,
+    role,
+    email,
+    encrypted_password,
+    email_confirmed_at,
+    raw_app_meta_data,
+    raw_user_meta_data,
+    created_at,
+    updated_at,
+    confirmation_token,
+    email_change,
+    email_change_token_new,
+    recovery_token
+  )
+  VALUES (
+    '00000000-0000-0000-0000-000000000000',
+    v_user_id,
+    'authenticated',
+    'authenticated',
+    v_email,
+    v_hash,
+    NOW(),
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object(
+      'full_name', TRIM(p_full_name),
+      'phone', TRIM(COALESCE(p_phone, '')),
+      'role', 'PROVIDER'
+    ),
+    NOW(),
+    NOW(),
+    '',
+    '',
+    '',
+    ''
+  );
+
+  INSERT INTO auth.identities (
+    id,
+    user_id,
+    provider_id,
+    identity_data,
+    provider,
+    last_sign_in_at,
+    created_at,
+    updated_at
+  )
+  VALUES (
+    gen_random_uuid(),
+    v_user_id,
+    v_user_id::text,
+    jsonb_build_object(
+      'sub', v_user_id::text,
+      'email', v_email,
+      'email_verified', true,
+      'phone_verified', false
+    ),
+    'email',
+    NOW(),
+    NOW(),
+    NOW()
+  )
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO public.profiles (
+    id,
+    email,
+    full_name,
+    phone,
+    role,
+    status,
+    verification_status,
+    service_type,
+    is_suspended
+  )
+  VALUES (
+    v_user_id,
+    v_email,
+    TRIM(p_full_name),
+    TRIM(COALESCE(p_phone, '')),
+    'PROVIDER',
+    'offline',
+    'verified',
+    UPPER(COALESCE(NULLIF(TRIM(p_service_type), ''), 'GRUA')),
+    FALSE
+  )
+  ON CONFLICT (id) DO UPDATE
+  SET email = EXCLUDED.email,
+      full_name = EXCLUDED.full_name,
+      phone = EXCLUDED.phone,
+      role = 'PROVIDER',
+      verification_status = 'verified',
+      service_type = EXCLUDED.service_type,
+      is_suspended = FALSE;
+
+  RETURN v_user_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_create_provider(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_create_provider(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
+
+
 
