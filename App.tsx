@@ -54,11 +54,9 @@ function App() {
       }
     }
 
-    // 3. Request Notification Permission globally
-    if ('Notification' in window) {
-      Notification.requestPermission().then(permission => {
-        console.log("Estado de notificaciones:", permission);
-      });
+    // 3. Request Notification Permission globally only if not already decided
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
     }
 
     // 4. SESSION PERSISTENCE (RESTORE SESSION ON REFRESH)

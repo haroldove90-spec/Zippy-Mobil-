@@ -58,6 +58,41 @@ const SETTINGS_STORAGE_KEY = 'zippy_tariff_config';
 const GEOFENCES_STORAGE_KEY = 'zippy_geofences';
 const TICKETS_STORAGE_KEY = 'zippy_support_tickets';
 const RIDE_META_STORAGE_KEY = 'zippy_ride_meta';
+const DRIVER_RATED_RIDES_KEY = 'zippy_driver_rated_rides';
+const PASSENGER_RATED_RIDES_KEY = 'zippy_passenger_rated_rides';
+
+const readRatedRideIds = (key: string): string[] => {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const addRatedRideId = (key: string, rideId: string): void => {
+  if (!rideId) return;
+  try {
+    const existing = readRatedRideIds(key).filter((id) => id !== rideId);
+    const next = [rideId, ...existing].slice(0, 50);
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const isRideRatedByDriver = (rideId: string): boolean =>
+  readRatedRideIds(DRIVER_RATED_RIDES_KEY).includes(rideId);
+
+export const markRideRatedByDriver = (rideId: string): void =>
+  addRatedRideId(DRIVER_RATED_RIDES_KEY, rideId);
+
+export const isRideRatedByPassenger = (rideId: string): boolean =>
+  readRatedRideIds(PASSENGER_RATED_RIDES_KEY).includes(rideId);
+
+export const markRideRatedByPassenger = (rideId: string): void =>
+  addRatedRideId(PASSENGER_RATED_RIDES_KEY, rideId);
 
 interface RideLocalMeta {
   pin_code?: string;

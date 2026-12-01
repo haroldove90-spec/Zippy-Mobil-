@@ -46,6 +46,8 @@ import {
   getLocalTrustedContacts,
   getLocalWalletBalance,
   insertRideResilient,
+  isRideRatedByPassenger,
+  markRideRatedByPassenger,
   saveTrustedContacts,
   saveWalletBalance,
   updateProfileResilient,
@@ -259,49 +261,137 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
     });
   }, []);
 
-  // Attach Google Places Autocomplete when in IDLE home view
+  interface PlaceSuggestionItem {
+    placeId: string;
+    mainText: string;
+    secondaryText: string;
+    fullText: string;
+    rawPrediction: any;
+  }
+
+  const [pickupSuggestions, setPickupSuggestions] = useState<PlaceSuggestionItem[]>([]);
+  const [destSuggestions, setDestSuggestions] = useState<PlaceSuggestionItem[]>([]);
+  const [activeSuggestionField, setActiveSuggestionField] = useState<'pickup' | 'dest' | null>(null);
+  const placesSessionTokenRef = useRef<any>(null);
+  const autocompleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fetchPlaceSuggestions = useCallback(
+    (query: string, field: 'pickup' | 'dest') => {
+      if (autocompleteTimerRef.current) {
+        clearTimeout(autocompleteTimerRef.current);
+      }
+      const trimmed = query.trim();
+      if (trimmed.length < 3 || typeof google === 'undefined' || !google.maps) {
+        if (field === 'pickup') setPickupSuggestions([]);
+        else setDestSuggestions([]);
+        return;
+      }
+
+      autocompleteTimerRef.current = setTimeout(async () => {
+        try {
+          const placesLib =
+            typeof google.maps.importLibrary === 'function'
+              ? await google.maps.importLibrary('places')
+              : google.maps.places;
+
+          if (!placesLib?.AutocompleteSuggestion?.fetchAutocompleteSuggestions) {
+            return;
+          }
+
+          if (!placesSessionTokenRef.current && placesLib.AutocompleteSessionToken) {
+            placesSessionTokenRef.current = new placesLib.AutocompleteSessionToken();
+          }
+
+          const request: Record<string, unknown> = {
+            input: trimmed,
+            sessionToken: placesSessionTokenRef.current || undefined,
+            includedRegionCodes: ['mx'],
+          };
+
+          if (passengerLocation) {
+            request.locationBias = {
+              center: { lat: passengerLocation[0], lng: passengerLocation[1] },
+              radius: 25000,
+            };
+          }
+
+          const { suggestions } = await placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+          const mapped: PlaceSuggestionItem[] = (suggestions || [])
+            .filter((s: any) => s?.placePrediction)
+            .slice(0, 5)
+            .map((s: any) => {
+              const p = s.placePrediction;
+              const mainText = p.mainText?.text || p.text?.text || '';
+              const secondaryText = p.secondaryText?.text || '';
+              const fullText = p.text?.text || [mainText, secondaryText].filter(Boolean).join(', ');
+              return {
+                placeId: p.placeId || fullText,
+                mainText,
+                secondaryText,
+                fullText,
+                rawPrediction: p,
+              };
+            });
+
+          if (field === 'pickup') setPickupSuggestions(mapped);
+          else setDestSuggestions(mapped);
+        } catch {
+          if (field === 'pickup') setPickupSuggestions([]);
+          else setDestSuggestions([]);
+        }
+      }, 240);
+    },
+    [passengerLocation]
+  );
+
+  const handleSelectPlaceSuggestion = useCallback(
+    async (item: PlaceSuggestionItem, field: 'pickup' | 'dest') => {
+      const displayLabel = item.mainText || item.fullText;
+      if (field === 'pickup') {
+        setPickup(displayLabel);
+        setPickupSuggestions([]);
+      } else {
+        setDestination(displayLabel);
+        setDestSuggestions([]);
+      }
+      setActiveSuggestionField(null);
+
+      try {
+        const place = item.rawPrediction?.toPlace?.();
+        if (place && typeof place.fetchFields === 'function') {
+          await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
+          const loc = place.location;
+          if (loc) {
+            const lat = typeof loc.lat === 'function' ? loc.lat() : loc.lat;
+            const lng = typeof loc.lng === 'function' ? loc.lng() : loc.lng;
+            if (typeof lat === 'number' && typeof lng === 'number') {
+              if (field === 'pickup') {
+                setPassengerLocation([lat, lng]);
+                setPickup(place.displayName || place.formattedAddress || displayLabel);
+              } else {
+                setDestinationCoords([lat, lng]);
+                setDestination(place.displayName || place.formattedAddress || displayLabel);
+              }
+              placesSessionTokenRef.current = null;
+              return;
+            }
+          }
+        }
+      } catch {
+        // Fallback below via Geocoder
+      }
+
+      placesSessionTokenRef.current = null;
+      geocodeAddress(item.fullText, field === 'pickup');
+    },
+    [geocodeAddress]
+  );
+
   useEffect(() => {
-    if (!isAuthenticated || view !== 'home' || status !== RideStatus.IDLE) return;
-    if (typeof google === 'undefined' || !google.maps?.places) return;
-
-    let pickupAuto: any = null;
-    let destAuto: any = null;
-
-    if (pickupInputRef.current) {
-      pickupAuto = new google.maps.places.Autocomplete(pickupInputRef.current, {
-        fields: ['formatted_address', 'geometry', 'name'],
-      });
-      pickupAuto.addListener('place_changed', () => {
-        const place = pickupAuto.getPlace();
-        if (place?.geometry?.location) {
-          const lat = place.geometry.location.lat();
-          const lng = place.geometry.location.lng();
-          setPassengerLocation([lat, lng]);
-          setPickup(place.name || place.formatted_address || pickupInputRef.current?.value || '');
-        }
-      });
-    }
-
-    if (destInputRef.current) {
-      destAuto = new google.maps.places.Autocomplete(destInputRef.current, {
-        fields: ['formatted_address', 'geometry', 'name'],
-      });
-      destAuto.addListener('place_changed', () => {
-        const place = destAuto.getPlace();
-        if (place?.geometry?.location) {
-          const lat = place.geometry.location.lat();
-          const lng = place.geometry.location.lng();
-          setDestinationCoords([lat, lng]);
-          setDestination(place.name || place.formatted_address || destInputRef.current?.value || '');
-        }
-      });
-    }
-
     return () => {
-      if (pickupAuto && google.maps?.event) google.maps.event.clearInstanceListeners(pickupAuto);
-      if (destAuto && google.maps?.event) google.maps.event.clearInstanceListeners(destAuto);
+      if (autocompleteTimerRef.current) clearTimeout(autocompleteTimerRef.current);
     };
-  }, [isAuthenticated, view, status]);
+  }, []);
 
   // --- LOAD TARIFFS & GEOFENCES ---
   useEffect(() => {
@@ -472,11 +562,15 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
         return;
       }
 
-      // If truly finished (COMPLETED and paid, or ARCHIVED/CANCELLED) -> clean home screen
+      const passengerAlreadyRated =
+        latest.rating_given != null || isRideRatedByPassenger(latest.id);
+
+      // If truly finished (ARCHIVED/CANCELLED, or COMPLETED & paid & passenger already rated) -> clean home screen
       if (
         latest.status === RideStatus.ARCHIVED ||
         latest.status === RideStatus.CANCELLED ||
-        (latest.status === RideStatus.COMPLETED && latest.is_paid)
+        (latest.status === RideStatus.COMPLETED && latest.is_paid && passengerAlreadyRated) ||
+        (latest.status === RideStatus.RATING && passengerAlreadyRated)
       ) {
         setActiveRide(null);
         setStatus(RideStatus.IDLE);
@@ -485,7 +579,11 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
 
       // Restore active ride state cleanly!
       setActiveRide(latest);
-      setStatus(latest.status as RideStatus);
+      const effectiveStatus =
+        latest.status === RideStatus.COMPLETED && latest.is_paid && !passengerAlreadyRated
+          ? RideStatus.RATING
+          : (latest.status as RideStatus);
+      setStatus(effectiveStatus);
       if (latest.payment_method) setPaymentMethod(latest.payment_method);
       setPickup(latest.pickup_label || '');
       setDestination(latest.destination_label || '');
@@ -497,14 +595,14 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       if (latest.driver_lat && latest.driver_lng) {
         setDriverLocation([latest.driver_lat, latest.driver_lng]);
       }
-      if (latest.status === RideStatus.ARRIVED) {
+      if (effectiveStatus === RideStatus.ARRIVED) {
         setShowArrivalOverlay(true);
       }
-      if (latest.status === RideStatus.PAYMENT_PENDING || (latest.status === RideStatus.COMPLETED && !latest.is_paid)) {
+      if (effectiveStatus === RideStatus.PAYMENT_PENDING || (latest.status === RideStatus.COMPLETED && !latest.is_paid)) {
         setShowReceiptModal(true);
         setShowRatingModal(false);
       }
-      if (latest.status === RideStatus.RATING) {
+      if (effectiveStatus === RideStatus.RATING) {
         setShowReceiptModal(false);
         setShowRatingModal(true);
       }
@@ -641,28 +739,42 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
           }
         } else if (newStatus === RideStatus.RATING) {
           // STEP 7: RATING & TIP ONLY
-          setStatus(RideStatus.RATING);
-          setShowReceiptModal(false);
-          setShowRatingModal(true);
+          if (updatedRide.rating_given != null || isRideRatedByPassenger(updatedRide.id)) {
+            resetRideState();
+          } else {
+            setStatus(RideStatus.RATING);
+            setShowReceiptModal(false);
+            setShowRatingModal(true);
+          }
         } else if (newStatus === RideStatus.COMPLETED) {
+          const passengerAlreadyRated =
+            updatedRide.rating_given != null || isRideRatedByPassenger(updatedRide.id);
           if (!updatedRide.is_paid) {
             setStatus(RideStatus.PAYMENT_PENDING);
             setFinalFare(updatedRide.price);
             setShowReceiptModal(true);
             playSound(SOUNDS.cashRegister);
             speak('Hemos llegado a tu destino. Por favor realiza el pago.');
-          } else if (prevRide?.status === RideStatus.RATING) {
+          } else if (passengerAlreadyRated) {
             resetRideState();
             showToast('¡Viaje completado! Gracias por viajar con Zippy.', 'success');
           } else {
-            // Paid directly (e.g. driver confirmed cash), open Step 7 rating modal before clearing
+            // Driver finalized first or cash confirmed -> let passenger finish rating & optional tip once
             setStatus(RideStatus.RATING);
             setShowReceiptModal(false);
             setShowRatingModal(true);
           }
         } else if (newStatus === RideStatus.ARCHIVED) {
-          resetRideState();
-          showToast('Viaje completado.', 'success');
+          const passengerAlreadyRated =
+            updatedRide.rating_given != null || isRideRatedByPassenger(updatedRide.id);
+          if (passengerAlreadyRated) {
+            resetRideState();
+            showToast('Viaje completado.', 'success');
+          } else {
+            setStatus(RideStatus.RATING);
+            setShowReceiptModal(false);
+            setShowRatingModal(true);
+          }
         } else if (newStatus === RideStatus.CANCELLED) {
           playSound(SOUNDS.cancel);
           speak('El viaje ha sido cancelado.');
@@ -984,14 +1096,23 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   };
 
   // --- STEP 7: SUBMIT RATING, TAGS & OPTIONAL TIP, THEN CLEAN UP ---
-  const handleSubmitRatingAndTip = async (skipTipAndRating = false) => {
-    if (!activeRide) return;
+  const handleSubmitRatingAndTip = async (skipTipAndRating = false): Promise<void> => {
+    if (!activeRide) {
+      resetRideState();
+      return;
+    }
+    const rideId = activeRide.id;
+    markRideRatedByPassenger(rideId);
     setLoading(true);
     try {
       const basePrice = activeRide.price || finalFare;
       const appliedTip = skipTipAndRating ? 0 : Math.max(0, tipAmount);
       const total = basePrice + appliedTip;
       const finalRating = skipTipAndRating ? 5 : rating || 5;
+      const nextStatus =
+        activeRide.driver_rating_for_passenger != null || activeRide.status === RideStatus.COMPLETED
+          ? RideStatus.ARCHIVED
+          : RideStatus.COMPLETED;
 
       if (!skipTipAndRating && appliedTip > 0 && paymentMethod === 'wallet' && walletBalance >= appliedTip) {
         const nextBal = Number((walletBalance - appliedTip).toFixed(2));
@@ -1000,13 +1121,13 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       }
 
       const { error } = await updateRideResilient(
-        activeRide.id,
+        rideId,
         {
           is_paid: true,
           tip_amount: appliedTip,
           total_paid: total,
           rating_given: finalRating,
-          status: RideStatus.COMPLETED,
+          status: nextStatus,
         },
         {
           rating_tags: skipTipAndRating ? [] : selectedTags,
@@ -1029,7 +1150,8 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
 
       resetRideState();
     } catch (err: any) {
-      showToast('Error al finalizar evaluación: ' + err.message, 'error');
+      showToast('Viaje cerrado. ' + (err?.message || ''), 'info');
+      resetRideState();
     } finally {
       setLoading(false);
     }
@@ -2273,61 +2395,135 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
               </div>
 
               <div className="space-y-3 mb-4">
-                <div className="bg-gray-50 p-3.5 rounded-2xl flex items-center gap-3 border border-gray-100">
-                  <MapPin size={18} className="text-green-500 flex-shrink-0" />
-                  <input
-                    ref={pickupInputRef}
-                    type="text"
-                    value={pickup}
-                    onChange={(e) => setPickup(e.target.value)}
-                    onBlur={() => geocodeAddress(pickup, true)}
-                    placeholder="¿Dónde te recogemos? (o mueve el pin)"
-                    className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
-                  />
-                </div>
-                <div className="bg-gray-50 p-3.5 rounded-2xl flex items-center gap-3 border border-gray-100 focus-within:border-zippy-main relative">
-                  <Navigation size={18} className="text-red-500 flex-shrink-0" />
-                  <input
-                    ref={destInputRef}
-                    type="text"
-                    value={destination}
-                    onChange={(e) => setDestination(e.target.value)}
-                    onBlur={() => geocodeAddress(destination, false)}
-                    placeholder="¿A dónde vas?"
-                    className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
-                  />
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      title="Casa"
-                      onClick={() => {
-                        if (userProfile.saved_home) {
-                          setDestination(userProfile.saved_home);
-                          geocodeAddress(userProfile.saved_home, false);
-                        } else {
-                          showToast('Guarda tu dirección de Casa en Perfil', 'info');
-                        }
+                <div className="relative">
+                  <div className="bg-gray-50 p-3.5 rounded-2xl flex items-center gap-3 border border-gray-100">
+                    <MapPin size={18} className="text-green-500 flex-shrink-0" />
+                    <input
+                      ref={pickupInputRef}
+                      type="text"
+                      value={pickup}
+                      onFocus={() => setActiveSuggestionField('pickup')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPickup(val);
+                        setActiveSuggestionField('pickup');
+                        fetchPlaceSuggestions(val, 'pickup');
                       }}
-                      className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
-                    >
-                      <Home size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      title="Trabajo"
-                      onClick={() => {
-                        if (userProfile.saved_work) {
-                          setDestination(userProfile.saved_work);
-                          geocodeAddress(userProfile.saved_work, false);
-                        } else {
-                          showToast('Guarda tu dirección de Trabajo en Perfil', 'info');
-                        }
+                      onBlur={() => {
+                        setTimeout(() => {
+                          setActiveSuggestionField((curr) => (curr === 'pickup' ? null : curr));
+                        }, 180);
+                        geocodeAddress(pickup, true);
                       }}
-                      className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
-                    >
-                      <Building2 size={14} />
-                    </button>
+                      placeholder="¿Dónde te recogemos? (o mueve el pin)"
+                      className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
+                    />
                   </div>
+                  {activeSuggestionField === 'pickup' && pickupSuggestions.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+                      {pickupSuggestions.map((item) => (
+                        <button
+                          key={item.placeId}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectPlaceSuggestion(item, 'pickup');
+                          }}
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 flex items-start gap-2.5"
+                        >
+                          <MapPin size={14} className="text-green-500 mt-0.5 flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-zippy-dark truncate">{item.mainText}</p>
+                            {item.secondaryText && (
+                              <p className="text-[11px] text-gray-500 truncate">{item.secondaryText}</p>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="relative">
+                  <div className="bg-gray-50 p-3.5 rounded-2xl flex items-center gap-3 border border-gray-100 focus-within:border-zippy-main relative">
+                    <Navigation size={18} className="text-red-500 flex-shrink-0" />
+                    <input
+                      ref={destInputRef}
+                      type="text"
+                      value={destination}
+                      onFocus={() => setActiveSuggestionField('dest')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDestination(val);
+                        setActiveSuggestionField('dest');
+                        fetchPlaceSuggestions(val, 'dest');
+                      }}
+                      onBlur={() => {
+                        setTimeout(() => {
+                          setActiveSuggestionField((curr) => (curr === 'dest' ? null : curr));
+                        }, 180);
+                        geocodeAddress(destination, false);
+                      }}
+                      placeholder="¿A dónde vas?"
+                      className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
+                    />
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        title="Casa"
+                        onClick={() => {
+                          if (userProfile.saved_home) {
+                            setDestination(userProfile.saved_home);
+                            setDestSuggestions([]);
+                            geocodeAddress(userProfile.saved_home, false);
+                          } else {
+                            showToast('Guarda tu dirección de Casa en Perfil', 'info');
+                          }
+                        }}
+                        className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
+                      >
+                        <Home size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        title="Trabajo"
+                        onClick={() => {
+                          if (userProfile.saved_work) {
+                            setDestination(userProfile.saved_work);
+                            setDestSuggestions([]);
+                            geocodeAddress(userProfile.saved_work, false);
+                          } else {
+                            showToast('Guarda tu dirección de Trabajo en Perfil', 'info');
+                          }
+                        }}
+                        className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
+                      >
+                        <Building2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  {activeSuggestionField === 'dest' && destSuggestions.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+                      {destSuggestions.map((item) => (
+                        <button
+                          key={item.placeId}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectPlaceSuggestion(item, 'dest');
+                          }}
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 flex items-start gap-2.5"
+                        >
+                          <Navigation size={14} className="text-red-500 mt-0.5 flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-zippy-dark truncate">{item.mainText}</p>
+                            {item.secondaryText && (
+                              <p className="text-[11px] text-gray-500 truncate">{item.secondaryText}</p>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

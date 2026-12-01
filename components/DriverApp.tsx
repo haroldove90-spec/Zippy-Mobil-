@@ -20,6 +20,8 @@ import {
   DRIVER_RATING_TAGS,
   calculateHaversineKm,
   enrichRideWithLocalMeta,
+  isRideRatedByDriver,
+  markRideRatedByDriver,
   updateProfileResilient,
   updateRideResilient,
 } from '../services/rideService';
@@ -521,12 +523,23 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         .order('created_at', { ascending: false })
         .limit(1);
 
-      const active = activeList?.[0] ? enrichRideWithLocalMeta(activeList[0] as Ride) : null;
+      const rawActive = activeList?.[0] ? enrichRideWithLocalMeta(activeList[0] as Ride) : null;
+      const isAlreadyFinishedByDriver =
+        rawActive &&
+        (rawActive.status === RideStatus.RATING || rawActive.status === RideStatus.COMPLETED) &&
+        (rawActive.driver_rating_for_passenger != null || isRideRatedByDriver(rawActive.id));
+
+      const active = isAlreadyFinishedByDriver ? null : rawActive;
       if (active) {
         setActiveRide(active);
         setRideStatus(active.status);
         if (active.passenger_id) fetchPassengerDetails(active.passenger_id);
-        if (active.status === RideStatus.RATING && active.is_paid) {
+        if (
+          active.status === RideStatus.RATING &&
+          active.is_paid &&
+          active.driver_rating_for_passenger == null &&
+          !isRideRatedByDriver(active.id)
+        ) {
           setShowRatePassengerModal(true);
         }
       } else if (activeRide && !showRatePassengerModal) {
@@ -552,9 +565,15 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         setTimeout(() => setTipNotification(null), 5000);
       }
 
-      if (
+      const driverAlreadyRated =
+        updated.driver_rating_for_passenger != null || isRideRatedByDriver(updated.id);
+
+      if (updated.status === RideStatus.CANCELLED) {
+        handleResetToIdle();
+      } else if (driverAlreadyRated || updated.status === RideStatus.ARCHIVED) {
+        handleResetToIdle();
+      } else if (
         updated.status === RideStatus.RATING ||
-        updated.status === RideStatus.ARCHIVED ||
         (updated.status === RideStatus.COMPLETED && updated.is_paid)
       ) {
         if (!showRatePassengerModal) {
@@ -562,8 +581,6 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           setRideStatus(updated.status);
           setShowRatePassengerModal(true);
         }
-      } else if (updated.status === RideStatus.CANCELLED) {
-        handleResetToIdle();
       } else if (updated.status !== activeRide.status || updated.is_paid !== activeRide.is_paid) {
         setActiveRide(updated);
         setRideStatus(updated.status);
@@ -600,7 +617,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         }
 
         if (activeRide && updated.id === activeRide.id) {
-          if (updated.is_paid && !activeRide.is_paid) {
+          const driverAlreadyRated =
+            updated.driver_rating_for_passenger != null || isRideRatedByDriver(updated.id);
+
+          if (updated.is_paid && !activeRide.is_paid && !driverAlreadyRated) {
             playSound(SOUNDS.cash);
             speak('Pago confirmado por el pasajero.');
             showToast('¡Pago recibido! Califica al pasajero.', 'success');
@@ -633,11 +653,12 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             return;
           }
 
-          if (
-            updated.status === RideStatus.RATING ||
-            updated.status === RideStatus.COMPLETED ||
-            updated.status === RideStatus.ARCHIVED
-          ) {
+          if (driverAlreadyRated || updated.status === RideStatus.ARCHIVED) {
+            handleResetToIdle();
+            return;
+          }
+
+          if (updated.status === RideStatus.RATING || updated.status === RideStatus.COMPLETED) {
             setActiveRide(updated);
             setRideStatus(updated.status);
             if (updated.is_paid) {
@@ -957,19 +978,31 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   };
 
   // --- STEP 7: DRIVER RATES PASSENGER & RESETS CLEAN ---
-  const handleSubmitPassengerRating = async () => {
+  const handleSubmitPassengerRating = async (): Promise<void> => {
     if (!activeRide) {
       handleResetToIdle();
       return;
     }
+    const rideId = activeRide.id;
+    const nextStatus =
+      activeRide.rating_given != null ? RideStatus.ARCHIVED : RideStatus.COMPLETED;
+
+    // Registrar localmente primero para evitar reapertura por polling/realtime
+    markRideRatedByDriver(rideId);
     setLoading(true);
     try {
       await updateRideResilient(
-        activeRide.id,
-        {},
-        { driver_rating_for_passenger: passengerRating }
+        rideId,
+        {
+          status: nextStatus,
+          is_paid: true,
+        },
+        {
+          driver_rating_for_passenger: passengerRating,
+          completed_at: new Date().toISOString(),
+        }
       );
-      showToast('Evaluación enviada. Volviendo a buscar pasajeros...', 'success');
+      showToast('Viaje finalizado. Volviendo a buscar pasajeros...', 'success');
       handleResetToIdle();
     } catch {
       handleResetToIdle();
