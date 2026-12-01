@@ -220,7 +220,7 @@ function App() {
     if (role === UserRole.PROVIDER) return <ProviderApp onBack={handleBackToHome} />;
 
     return (
-      <div className="w-full h-screen h-[100dvh] bg-black flex flex-col items-center justify-center p-6 relative overflow-y-auto animate-fade-in transition-colors duration-500">
+      <div className="fixed inset-0 w-full h-[100dvh] bg-black flex flex-col items-center justify-center p-6 overflow-y-auto animate-fade-in transition-colors duration-500">
         {/* Background Decor */}
         <div className="absolute top-0 left-0 w-full h-full opacity-25 pointer-events-none overflow-hidden">
            <div className="absolute top-[-20%] left-[-20%] w-[55%] h-[55%] bg-[#F5B901] rounded-full filter blur-[130px]"></div>

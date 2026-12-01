@@ -43,6 +43,7 @@ import {
   fetchTariffConfig,
   findMatchingGeofenceSurcharge,
   generateSecurityPin,
+  getEffectiveRidePin,
   getLocalTrustedContacts,
   getLocalWalletBalance,
   insertRideResilient,
@@ -949,26 +950,34 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
     }
     if (!destination.trim()) {
       showToast('Por favor indica un destino.', 'warning');
+      destInputRef.current?.focus();
       return;
     }
+
+    // Fallback seguro si el GPS aún no fijó señal para que nunca bloquee el botón de pedir viaje
+    const effectivePickupCoords: [number, number] = passengerLocation || [19.4326, -99.1332];
     if (!passengerLocation) {
-      showToast('Esperando señal GPS... Revisa tu ubicación.', 'warning');
-      return;
+      setPassengerLocation(effectivePickupCoords);
+      showToast('Usando ubicación aproximada — puedes mover el pin en el mapa.', 'info');
     }
 
     // Resolve destination coordinates if user typed without picking autocomplete suggestion
     const resolvedDestCoords: [number, number] = destinationCoords || [
-      passengerLocation[0] + 0.018,
-      passengerLocation[1] + 0.014,
+      effectivePickupCoords[0] + 0.018,
+      effectivePickupCoords[1] + 0.014,
     ];
 
     const dist = calculateHaversineKm(
-      passengerLocation[0],
-      passengerLocation[1],
+      effectivePickupCoords[0],
+      effectivePickupCoords[1],
       resolvedDestCoords[0],
       resolvedDestCoords[1]
     );
-    const surcharge = findMatchingGeofenceSurcharge(passengerLocation[0], passengerLocation[1], geofences);
+    const surcharge = findMatchingGeofenceSurcharge(
+      effectivePickupCoords[0],
+      effectivePickupCoords[1],
+      geofences
+    );
     const quote = fareQuote || calculateFareQuote(dist, tariffConfig, vehicleCategory, surcharge);
     const realPrice = quote.totalFare;
 
@@ -983,11 +992,11 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       const corePayload = {
         passenger_id: userProfile.id,
         pickup_label: pickup || 'Mi Ubicación',
-        destination_label: destination,
+        destination_label: destination.trim(),
         price: realPrice,
         status: RideStatus.REQUESTING,
-        pickup_lat: passengerLocation[0],
-        pickup_lng: passengerLocation[1],
+        pickup_lat: effectivePickupCoords[0],
+        pickup_lng: effectivePickupCoords[1],
         dest_lat: resolvedDestCoords[0],
         dest_lng: resolvedDestCoords[1],
         payment_method: paymentMethod === 'wallet' ? 'card' : paymentMethod,
@@ -1007,12 +1016,16 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       const { data, error } = await insertRideResilient(corePayload, extendedPayload);
       if (error || !data) throw new Error(error?.message || 'Error al crear viaje');
 
-      setActiveRide(data);
+      const finalPin = getEffectiveRidePin(data);
+      const syncedRide: Ride = { ...data, pin_code: finalPin, payment_method: paymentMethod };
+
+      setActiveRide(syncedRide);
       setStatus(RideStatus.REQUESTING);
+      setIsMinimized(false);
       setAvailableTarifas([]);
       setCalculatedPrice(realPrice);
       setDestinationCoords(resolvedDestCoords);
-      showToast(`Buscando Zippy • Tarifa fija $${realPrice} • PIN: ${pinCode}`, 'info');
+      showToast(`Buscando Zippy • Tarifa fija $${realPrice} • PIN: ${finalPin}`, 'info');
     } catch (err: any) {
       console.error(err);
       showToast('Error al solicitar: ' + (err.message || 'Verifica tu conexión'), 'error');
@@ -2305,7 +2318,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   );
 
   return (
-    <div className="relative w-full h-screen h-[100dvh] bg-gray-100 overflow-hidden flex flex-col font-sans">
+    <div className="fixed inset-0 w-full h-[100dvh] bg-gray-100 overflow-hidden flex flex-col font-sans">
       <NotificationToast
         message={toast.msg}
         type={toast.type}
@@ -2386,229 +2399,242 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
           </div>
 
           {status === RideStatus.IDLE && (
-            <div className="pointer-events-auto bg-white rounded-t-[40px] p-6 shadow-2xl border-t border-gray-100 animate-slide-up pb-8 max-h-[75vh] overflow-y-auto">
-              <div className="text-center mb-4">
-                <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-10 mx-auto mb-1 object-contain" />
-                <h2 className="text-xl font-black text-zippy-dark tracking-tight">
-                  ¿A dónde <span className="text-zippy-main">vamos?</span>
-                </h2>
-              </div>
-
-              <div className="space-y-3 mb-4">
-                <div className="relative">
-                  <div className="bg-gray-50 p-3.5 rounded-2xl flex items-center gap-3 border border-gray-100">
-                    <MapPin size={18} className="text-green-500 flex-shrink-0" />
-                    <input
-                      ref={pickupInputRef}
-                      type="text"
-                      value={pickup}
-                      onFocus={() => setActiveSuggestionField('pickup')}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPickup(val);
-                        setActiveSuggestionField('pickup');
-                        fetchPlaceSuggestions(val, 'pickup');
-                      }}
-                      onBlur={() => {
-                        setTimeout(() => {
-                          setActiveSuggestionField((curr) => (curr === 'pickup' ? null : curr));
-                        }, 180);
-                        geocodeAddress(pickup, true);
-                      }}
-                      placeholder="¿Dónde te recogemos? (o mueve el pin)"
-                      className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
-                    />
-                  </div>
-                  {activeSuggestionField === 'pickup' && pickupSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-40 overflow-hidden">
-                      {pickupSuggestions.map((item) => (
-                        <button
-                          key={item.placeId}
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            handleSelectPlaceSuggestion(item, 'pickup');
-                          }}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 flex items-start gap-2.5"
-                        >
-                          <MapPin size={14} className="text-green-500 mt-0.5 flex-shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-zippy-dark truncate">{item.mainText}</p>
-                            {item.secondaryText && (
-                              <p className="text-[11px] text-gray-500 truncate">{item.secondaryText}</p>
-                            )}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+            <div className="pointer-events-auto bg-white rounded-t-[36px] shadow-2xl border-t border-gray-100 animate-slide-up max-h-[80dvh] flex flex-col overflow-hidden">
+              <div className="overflow-y-auto px-5 pt-4 pb-2 flex-1">
+                <div className="text-center mb-3">
+                  <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-9 mx-auto mb-1 object-contain" />
+                  <h2 className="text-lg font-black text-zippy-dark tracking-tight">
+                    ¿A dónde <span className="text-zippy-main">vamos?</span>
+                  </h2>
                 </div>
-                <div className="relative">
-                  <div className="bg-gray-50 p-3.5 rounded-2xl flex items-center gap-3 border border-gray-100 focus-within:border-zippy-main relative">
-                    <Navigation size={18} className="text-red-500 flex-shrink-0" />
-                    <input
-                      ref={destInputRef}
-                      type="text"
-                      value={destination}
-                      onFocus={() => setActiveSuggestionField('dest')}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDestination(val);
-                        setActiveSuggestionField('dest');
-                        fetchPlaceSuggestions(val, 'dest');
-                      }}
-                      onBlur={() => {
-                        setTimeout(() => {
-                          setActiveSuggestionField((curr) => (curr === 'dest' ? null : curr));
-                        }, 180);
-                        geocodeAddress(destination, false);
-                      }}
-                      placeholder="¿A dónde vas?"
-                      className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
-                    />
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        title="Casa"
-                        onClick={() => {
-                          if (userProfile.saved_home) {
-                            setDestination(userProfile.saved_home);
-                            setDestSuggestions([]);
-                            geocodeAddress(userProfile.saved_home, false);
-                          } else {
-                            showToast('Guarda tu dirección de Casa en Perfil', 'info');
-                          }
+
+                <div className="space-y-2.5 mb-3">
+                  <div className="relative">
+                    <div className="bg-gray-50 p-3 rounded-2xl flex items-center gap-3 border border-gray-100">
+                      <MapPin size={18} className="text-green-500 flex-shrink-0" />
+                      <input
+                        ref={pickupInputRef}
+                        type="text"
+                        value={pickup}
+                        onFocus={() => setActiveSuggestionField('pickup')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPickup(val);
+                          setActiveSuggestionField('pickup');
+                          fetchPlaceSuggestions(val, 'pickup');
                         }}
-                        className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
-                      >
-                        <Home size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Trabajo"
-                        onClick={() => {
-                          if (userProfile.saved_work) {
-                            setDestination(userProfile.saved_work);
-                            setDestSuggestions([]);
-                            geocodeAddress(userProfile.saved_work, false);
-                          } else {
-                            showToast('Guarda tu dirección de Trabajo en Perfil', 'info');
-                          }
+                        onBlur={() => {
+                          setTimeout(() => {
+                            setActiveSuggestionField((curr) => (curr === 'pickup' ? null : curr));
+                          }, 180);
+                          geocodeAddress(pickup, true);
                         }}
-                        className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
-                      >
-                        <Building2 size={14} />
-                      </button>
+                        placeholder="¿Dónde te recogemos? (o mueve el pin)"
+                        className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
+                      />
                     </div>
+                    {activeSuggestionField === 'pickup' && pickupSuggestions.length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+                        {pickupSuggestions.map((item) => (
+                          <button
+                            key={item.placeId}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleSelectPlaceSuggestion(item, 'pickup');
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 flex items-start gap-2.5"
+                          >
+                            <MapPin size={14} className="text-green-500 mt-0.5 flex-shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-zippy-dark truncate">{item.mainText}</p>
+                              {item.secondaryText && (
+                                <p className="text-[11px] text-gray-500 truncate">{item.secondaryText}</p>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {activeSuggestionField === 'dest' && destSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-40 overflow-hidden">
-                      {destSuggestions.map((item) => (
+                  <div className="relative">
+                    <div className="bg-gray-50 p-3 rounded-2xl flex items-center gap-3 border border-gray-100 focus-within:border-zippy-main relative">
+                      <Navigation size={18} className="text-red-500 flex-shrink-0" />
+                      <input
+                        ref={destInputRef}
+                        type="text"
+                        value={destination}
+                        onFocus={() => setActiveSuggestionField('dest')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDestination(val);
+                          setActiveSuggestionField('dest');
+                          fetchPlaceSuggestions(val, 'dest');
+                        }}
+                        onBlur={() => {
+                          setTimeout(() => {
+                            setActiveSuggestionField((curr) => (curr === 'dest' ? null : curr));
+                          }, 180);
+                          geocodeAddress(destination, false);
+                        }}
+                        placeholder="¿A dónde vas?"
+                        className="bg-transparent w-full font-bold outline-none text-zippy-dark text-sm"
+                      />
+                      <div className="flex gap-1.5">
                         <button
-                          key={item.placeId}
                           type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            handleSelectPlaceSuggestion(item, 'dest');
+                          title="Casa"
+                          onClick={() => {
+                            if (userProfile.saved_home) {
+                              setDestination(userProfile.saved_home);
+                              setDestSuggestions([]);
+                              geocodeAddress(userProfile.saved_home, false);
+                            } else {
+                              showToast('Guarda tu dirección de Casa en Perfil', 'info');
+                            }
                           }}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 flex items-start gap-2.5"
+                          className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
                         >
-                          <Navigation size={14} className="text-red-500 mt-0.5 flex-shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-zippy-dark truncate">{item.mainText}</p>
-                            {item.secondaryText && (
-                              <p className="text-[11px] text-gray-500 truncate">{item.secondaryText}</p>
-                            )}
-                          </div>
+                          <Home size={14} />
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          title="Trabajo"
+                          onClick={() => {
+                            if (userProfile.saved_work) {
+                              setDestination(userProfile.saved_work);
+                              setDestSuggestions([]);
+                              geocodeAddress(userProfile.saved_work, false);
+                            } else {
+                              showToast('Guarda tu dirección de Trabajo en Perfil', 'info');
+                            }
+                          }}
+                          className="p-2 bg-gray-200 rounded-full hover:bg-zippy-main/50"
+                        >
+                          <Building2 size={14} />
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Tarifa Predeterminada Fija (Sin ofertas ni selección de categoría) */}
-              <div className="flex items-center justify-between mb-4 bg-gray-50 p-4 rounded-2xl border border-gray-200">
-                <div>
-                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
-                    Tarifa Predeterminada
-                  </span>
-                  <div className="flex items-baseline gap-1 mt-0.5">
-                    <span className="text-3xl font-black text-zippy-dark">
-                      ${fareQuote ? fareQuote.totalFare : calculatedPrice || tariffConfig.minFare}
-                    </span>
-                    <span className="text-[10px] font-black text-gray-500 uppercase">MXN</span>
+                    {activeSuggestionField === 'dest' && destSuggestions.length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-40 overflow-hidden">
+                        {destSuggestions.map((item) => (
+                          <button
+                            key={item.placeId}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleSelectPlaceSuggestion(item, 'dest');
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 flex items-start gap-2.5"
+                          >
+                            <Navigation size={14} className="text-red-500 mt-0.5 flex-shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-zippy-dark truncate">{item.mainText}</p>
+                              {item.secondaryText && (
+                                <p className="text-[11px] text-gray-500 truncate">{item.secondaryText}</p>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <div className="text-right">
-                  {fareQuote ? (
-                    <span className="text-[11px] font-black text-zippy-dark block">
-                      {fareQuote.distanceKm} km • ~{fareQuote.estimatedMinutes} min
+
+                {/* Tarifa Predeterminada Fija (Sin ofertas ni selección de categoría) */}
+                <div className="flex items-center justify-between mb-2 bg-gray-50 px-4 py-3 rounded-2xl border border-gray-200">
+                  <div>
+                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
+                      Tarifa Predeterminada
                     </span>
-                  ) : (
-                    <span className="text-[10px] font-black text-[#005EDD] uppercase tracking-wider block">
-                      Precio Fijo Oficial
+                    <div className="flex items-baseline gap-1 mt-0.5">
+                      <span className="text-2xl font-black text-zippy-dark">
+                        ${fareQuote ? fareQuote.totalFare : calculatedPrice || tariffConfig.minFare}
+                      </span>
+                      <span className="text-[10px] font-black text-gray-500 uppercase">MXN</span>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    {fareQuote ? (
+                      <span className="text-[11px] font-black text-zippy-dark block">
+                        {fareQuote.distanceKm} km • ~{fareQuote.estimatedMinutes} min
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-black text-[#005EDD] uppercase tracking-wider block">
+                        Precio Fijo Oficial
+                      </span>
+                    )}
+                    <span className="text-[9px] font-bold text-gray-400 block mt-0.5">
+                      Sin subastas ni recargos ocultos
                     </span>
-                  )}
-                  <span className="text-[9px] font-bold text-gray-400 block mt-0.5">
-                    Sin subastas ni recargos ocultos
-                  </span>
+                  </div>
                 </div>
               </div>
 
-              {/* Payment Selection: Efectivo / Tarjeta / Billetera */}
-              <div className="grid grid-cols-3 bg-gray-50 p-1 rounded-xl mb-4 border border-gray-100 gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('cash')}
-                  className={`py-2.5 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 transition-all ${
-                    paymentMethod === 'cash'
-                      ? 'bg-white text-zippy-dark shadow-sm border border-gray-100'
-                      : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                >
-                  <Banknote size={14} /> Efectivo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('card')}
-                  className={`py-2.5 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 transition-all ${
-                    paymentMethod === 'card'
-                      ? 'bg-white text-zippy-dark shadow-sm border border-gray-100'
-                      : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                >
-                  <CreditCard size={14} /> Tarjeta
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('wallet')}
-                  className={`py-2.5 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 transition-all ${
-                    paymentMethod === 'wallet'
-                      ? 'bg-white text-zippy-dark shadow-sm border border-gray-100'
-                      : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                >
-                  <Wallet size={14} /> ${walletBalance.toFixed(0)}
-                </button>
-              </div>
+              {/* Sticky Footer: Payment Method + PEDIR AHORA siempre visible */}
+              <div className="flex-shrink-0 px-5 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-white border-t border-gray-100">
+                <div className="grid grid-cols-3 bg-gray-50 p-1 rounded-xl mb-2.5 border border-gray-100 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('cash')}
+                    className={`py-2 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 transition-all ${
+                      paymentMethod === 'cash'
+                        ? 'bg-white text-zippy-dark shadow-sm border border-gray-100'
+                        : 'text-gray-400 hover:text-gray-600'
+                    }`}
+                  >
+                    <Banknote size={14} /> Efectivo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('card')}
+                    className={`py-2 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 transition-all ${
+                      paymentMethod === 'card'
+                        ? 'bg-white text-zippy-dark shadow-sm border border-gray-100'
+                        : 'text-gray-400 hover:text-gray-600'
+                    }`}
+                  >
+                    <CreditCard size={14} /> Tarjeta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('wallet')}
+                    className={`py-2 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1.5 transition-all ${
+                      paymentMethod === 'wallet'
+                        ? 'bg-white text-zippy-dark shadow-sm border border-gray-100'
+                        : 'text-gray-400 hover:text-gray-600'
+                    }`}
+                  >
+                    <Wallet size={14} /> ${walletBalance.toFixed(0)}
+                  </button>
+                </div>
 
-              <div className="flex gap-3">
-                <button
-                  onClick={handleRequestRide}
-                  disabled={loading}
-                  className="flex-1 bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-transform uppercase text-sm tracking-widest"
-                >
-                  {loading ? <Loader2 className="animate-spin" /> : 'PEDIR AHORA'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScheduleModalOpen(true)}
-                  className="p-4 bg-gray-100 text-gray-500 rounded-2xl active:scale-90 transition-transform"
-                  title="Programar viaje"
-                >
-                  <Calendar size={20} />
-                </button>
+                {paymentMethod === 'card' && (
+                  <p className="text-[10px] font-bold text-[#005EDD] text-center mb-2">
+                    {userProfile.card_last4
+                      ? `Pago con Tarjeta terminación •••• ${userProfile.card_last4}`
+                      : 'Pago con Tarjeta habilitado (terminal o tarjeta registrada)'}
+                  </p>
+                )}
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={handleRequestRide}
+                    disabled={loading}
+                    className="flex-1 bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-transform uppercase text-sm tracking-widest disabled:opacity-60"
+                  >
+                    {loading ? <Loader2 className="animate-spin" /> : 'PEDIR AHORA'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleModalOpen(true)}
+                    className="p-4 bg-gray-100 text-gray-500 rounded-2xl active:scale-90 transition-transform"
+                    title="Programar viaje"
+                  >
+                    <Calendar size={20} />
+                  </button>
+                </div>
               </div>
             </div>
           )}

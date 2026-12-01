@@ -772,5 +772,51 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_create_provider(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_create_provider(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 
+-- =========================================================================
+-- 11. GARANTÍA DE PIN DE VALIDACIÓN Y MÉTODOS DE PAGO (EFECTIVO / TARJETA / BILLETERA)
+-- =========================================================================
+
+ALTER TABLE public.rides
+  ADD COLUMN IF NOT EXISTS pin_code TEXT,
+  ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'cash',
+  ADD COLUMN IF NOT EXISTS vehicle_category TEXT DEFAULT 'ECONOMICO',
+  ADD COLUMN IF NOT EXISTS distance_km NUMERIC DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS estimated_minutes INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS base_fare NUMERIC DEFAULT 35,
+  ADD COLUMN IF NOT EXISTS distance_fare NUMERIC DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS time_fare NUMERIC DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS arrived_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS rating_tags TEXT[],
+  ADD COLUMN IF NOT EXISTS driver_rating_for_passenger NUMERIC,
+  ADD COLUMN IF NOT EXISTS payment_confirmed_by_driver BOOLEAN DEFAULT FALSE;
+
+-- Eliminar cualquier restricción CHECK heredada sobre payment_method que bloquee 'card' o 'wallet'
+DO $$
+DECLARE
+  v_con_name TEXT;
+BEGIN
+  FOR v_con_name IN
+    SELECT c.conname
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public'
+      AND t.relname = 'rides'
+      AND c.contype = 'c'
+      AND pg_get_constraintdef(c.oid) ILIKE '%payment_method%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.rides DROP CONSTRAINT IF EXISTS %I', v_con_name);
+  END LOOP;
+END $$;
+
+ALTER TABLE public.rides
+  ADD CONSTRAINT rides_payment_method_valid_chk
+  CHECK (payment_method IS NULL OR payment_method IN ('cash', 'card', 'wallet'));
+
+-- Refrescar caché de esquema de PostgREST (Supabase API)
+NOTIFY pgrst, 'reload schema';
+
 
 

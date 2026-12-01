@@ -20,6 +20,7 @@ import {
   DRIVER_RATING_TAGS,
   calculateHaversineKm,
   enrichRideWithLocalMeta,
+  getEffectiveRidePin,
   isRideRatedByDriver,
   markRideRatedByDriver,
   updateProfileResilient,
@@ -800,10 +801,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   const handleAcceptRequest = async (overrideRequest?: Ride) => {
     const target = overrideRequest || selectedRequest || newRequestAlert;
     if (!target) return;
-    if (!currentLocation) {
-      showToast('Esperando ubicación GPS...', 'warning');
-      return;
-    }
+    const effectiveLoc: [number, number] = currentLocation || [
+      target.pickup_lat || 19.4326,
+      target.pickup_lng || -99.1332,
+    ];
     setLoading(true);
     const agreedPrice = target.price;
     try {
@@ -813,8 +814,8 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           status: RideStatus.ACCEPTED,
           driver_id: driverProfile.id,
           price: agreedPrice,
-          driver_lat: currentLocation[0],
-          driver_lng: currentLocation[1],
+          driver_lat: effectiveLoc[0],
+          driver_lng: effectiveLoc[1],
         })
         .eq('id', target.id)
         .eq('status', RideStatus.REQUESTING)
@@ -840,6 +841,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       playSound(SOUNDS.assigned);
       setNewRequestAlert(null);
       setShowPassengerModal(false);
+      setIsPanelMinimized(false);
       setShowSuccessOverlay(true);
 
       const claimedRide = enrichRideWithLocalMeta(claimed as Ride);
@@ -874,10 +876,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   // --- UPDATE RIDE STATUS (ARRIVED, IN_PROGRESS, PAYMENT_PENDING) ---
   const handleUpdateRideStatus = async (newStatus: RideStatus) => {
     if (!activeRide) return;
-    if (!currentLocation) {
-      showToast('GPS requerido para continuar', 'warning');
-      return;
-    }
+    const effectiveLoc: [number, number] = currentLocation || [
+      activeRide.driver_lat || activeRide.pickup_lat || 19.4326,
+      activeRide.driver_lng || activeRide.pickup_lng || -99.1332,
+    ];
 
     try {
       const nowIso = new Date().toISOString();
@@ -889,20 +891,21 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         activeRide.id,
         {
           status: newStatus,
-          driver_lat: currentLocation[0],
-          driver_lng: currentLocation[1],
+          driver_lat: effectiveLoc[0],
+          driver_lng: effectiveLoc[1],
         },
         extended
       );
       if (error) throw new Error(error.message);
 
       setRideStatus(newStatus);
+      setIsPanelMinimized(false);
       setActiveRide((prev) => (prev ? { ...prev, status: newStatus, ...(extended as Partial<Ride>) } : null));
 
       if (newStatus === RideStatus.ARRIVED) {
         playSound(SOUNDS.newRequest);
-        speak('Has llegado al punto de recogida. Iniciando tiempo de espera.');
-        showToast('Llegada notificada. Cronómetro de cortesía iniciado.', 'info');
+        speak('Has llegado al punto de recogida. Solicita el PIN al pasajero.');
+        showToast('Llegada notificada. Pide el PIN de 4 dígitos al pasajero.', 'info');
         await supabase.from('messages').insert({
           ride_id: activeRide.id,
           sender_id: driverProfile.id,
@@ -926,18 +929,23 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     }
   };
 
-  // --- VALIDATE PIN + SLIDE TO START ---
+  // --- VALIDATE PIN + START RIDE ---
+  const handleVerifyPinAndStart = (): void => {
+    if (!activeRide) return;
+    const expectedPin = getEffectiveRidePin(activeRide);
+    if (enteredPin.trim() !== expectedPin) {
+      setPinError('PIN incorrecto. Solicita el código de 4 dígitos al pasajero.');
+      setSlideProgress(0);
+      return;
+    }
+    setPinError('');
+    handleUpdateRideStatus(RideStatus.IN_PROGRESS);
+  };
+
   const handleSlideToStart = (value: number) => {
     setSlideProgress(value);
     if (value >= 92 && activeRide) {
-      const expectedPin = activeRide.pin_code;
-      if (expectedPin && enteredPin.trim() !== expectedPin) {
-        setPinError(`PIN incorrecto. Solicita el código de 4 dígitos al pasajero.`);
-        setSlideProgress(0);
-        return;
-      }
-      setPinError('');
-      handleUpdateRideStatus(RideStatus.IN_PROGRESS);
+      handleVerifyPinAndStart();
     }
   };
 
@@ -1256,7 +1264,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
 
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-        <div className="bg-white w-full max-w-md rounded-[32px] overflow-hidden shadow-2xl relative animate-slide-up flex flex-col max-h-[90vh]">
+        <div className="bg-white w-full max-w-md rounded-[32px] overflow-hidden shadow-2xl relative animate-slide-up flex flex-col max-h-[86dvh]">
           {/* Countdown Progress Bar */}
           <div className="w-full h-2 bg-gray-200">
             <div
@@ -1806,7 +1814,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   }
 
   return (
-    <div className="w-full h-screen h-[100dvh] bg-gray-100 flex flex-col relative overflow-hidden font-sans">
+    <div className="fixed inset-0 w-full h-[100dvh] bg-gray-100 flex flex-col overflow-hidden font-sans">
       <NotificationToast
         message={toast.msg}
         type={toast.type}
@@ -2084,7 +2092,12 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     <div className="flex justify-between items-center">
                       <div>
                         <span className="text-[9px] font-black uppercase bg-zippy-main/20 text-zippy-dark px-2 py-0.5 rounded">
-                          Tarifa Fija • {ride.payment_method === 'card' ? 'Tarjeta' : 'Efectivo'}
+                          Tarifa Fija •{' '}
+                          {ride.payment_method === 'card'
+                            ? 'Tarjeta'
+                            : ride.payment_method === 'wallet'
+                            ? 'Billetera'
+                            : 'Efectivo'}
                         </span>
                         <h4 className="font-black text-zippy-dark text-3xl tracking-tighter mt-1">
                           ${ride.price}
@@ -2112,12 +2125,23 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                         </p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleOpenRequest(ride)}
-                      className="w-full bg-blue-700 text-white font-black py-4 rounded-[24px] flex items-center justify-center gap-3 shadow-xl hover:scale-[1.02] active:scale-95 transition-all uppercase text-xs tracking-widest"
-                    >
-                      <Eye size={18} /> Ver Detalle y Aceptar
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRequest(ride)}
+                        className="px-4 py-3.5 bg-gray-100 text-zippy-dark font-black rounded-[20px] flex items-center justify-center gap-1.5 active:scale-95 transition-all uppercase text-[10px] tracking-wider"
+                      >
+                        <Eye size={16} /> Detalle
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleAcceptRequest(ride)}
+                        className="flex-1 bg-zippy-main text-zippy-dark font-black py-3.5 rounded-[20px] flex items-center justify-center gap-2 shadow-xl hover:scale-[1.01] active:scale-95 transition-all uppercase text-xs tracking-widest disabled:opacity-60"
+                      >
+                        {loading ? <Loader2 size={18} className="animate-spin" /> : <><Zap size={18} className="fill-zippy-dark" /> Aceptar Corrida</>}
+                      </button>
+                    </div>
                   </div>
                 ))
               ))}
@@ -2143,9 +2167,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         )}
 
         {isOnline && activeRide ? (
-          <div className="pointer-events-auto bg-white rounded-t-[40px] p-6 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)] border-t-4 border-blue-700 animate-slide-up max-h-[75vh] overflow-y-auto">
-            <div className="flex justify-between items-center mb-4">
-              <div className="max-w-[70%]">
+          <div className="pointer-events-auto bg-white rounded-t-[32px] px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)] border-t-4 border-blue-700 animate-slide-up max-h-[78dvh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-3">
+              <div className="max-w-[72%]">
                 <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-0.5">
                   {rideStatus === RideStatus.ACCEPTED
                     ? 'Hacia punto de recogida'
@@ -2155,7 +2179,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     ? 'Cobro Pendiente'
                     : 'Viaje En Curso'}
                 </p>
-                <h3 className="text-lg font-black text-zippy-dark leading-tight tracking-tight truncate">
+                <h3 className="text-base font-black text-zippy-dark leading-tight tracking-tight truncate">
                   {rideStatus === RideStatus.ACCEPTED || rideStatus === RideStatus.ARRIVED
                     ? activeRide.pickup_label
                     : activeRide.destination_label}
@@ -2167,23 +2191,34 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     <p className="text-[9px] font-black uppercase tracking-widest">PAGO OK</p>
                   </div>
                 ) : (
-                  <p className="text-3xl font-black text-zippy-dark tracking-tighter">${activeRide.price}</p>
+                  <div>
+                    <p className="text-2xl font-black text-zippy-dark tracking-tighter leading-none">
+                      ${activeRide.price}
+                    </p>
+                    <span className="text-[8px] font-black uppercase text-gray-400">
+                      {activeRide.payment_method === 'card'
+                        ? 'Tarjeta'
+                        : activeRide.payment_method === 'wallet'
+                        ? 'Billetera'
+                        : 'Efectivo'}
+                    </span>
+                  </div>
                 )}
               </div>
             </div>
 
             {/* External Turn-by-Turn Navigation Buttons */}
             {(rideStatus === RideStatus.ACCEPTED || rideStatus === RideStatus.IN_PROGRESS) && (
-              <div className="grid grid-cols-2 gap-2 mb-4">
+              <div className="grid grid-cols-2 gap-2 mb-3">
                 <button
                   onClick={() => openExternalNav('google')}
-                  className="py-2.5 bg-blue-50 text-blue-700 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-blue-100"
+                  className="py-2 bg-blue-50 text-blue-700 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-blue-100"
                 >
                   <Navigation size={14} /> Google Maps <ExternalLink size={12} />
                 </button>
                 <button
                   onClick={() => openExternalNav('waze')}
-                  className="py-2.5 bg-cyan-50 text-cyan-800 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-cyan-100"
+                  className="py-2 bg-cyan-50 text-cyan-800 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-cyan-100"
                 >
                   <Navigation2 size={14} /> Waze <ExternalLink size={12} />
                 </button>
@@ -2191,54 +2226,54 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             )}
 
             {/* Quick Actions */}
-            <div className="grid grid-cols-4 gap-2 mb-5">
+            <div className="grid grid-cols-4 gap-2 mb-3">
               <button
                 onClick={handleCallPassenger}
-                className="flex flex-col items-center justify-center p-2.5 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
+                className="flex flex-col items-center justify-center py-2 px-1 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
               >
-                <Phone size={18} className="text-zippy-dark mb-1" />
+                <Phone size={16} className="text-zippy-dark mb-0.5" />
                 <span className="text-[8px] font-black uppercase text-gray-500">Llamar</span>
               </button>
               <button
                 onClick={() => setChatOpen(true)}
-                className="flex flex-col items-center justify-center p-2.5 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
+                className="flex flex-col items-center justify-center py-2 px-1 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
               >
-                <MessageSquare size={18} className="text-zippy-dark mb-1" />
+                <MessageSquare size={16} className="text-zippy-dark mb-0.5" />
                 <span className="text-[8px] font-black uppercase text-gray-500">Chat</span>
               </button>
               <button
                 onClick={handleShareTrip}
-                className="flex flex-col items-center justify-center p-2.5 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
+                className="flex flex-col items-center justify-center py-2 px-1 bg-gray-100 rounded-2xl active:scale-95 transition-transform hover:bg-zippy-main/20"
               >
-                <Share2 size={18} className="text-zippy-dark mb-1" />
+                <Share2 size={16} className="text-zippy-dark mb-0.5" />
                 <span className="text-[8px] font-black uppercase text-gray-500">Share</span>
               </button>
               <button
                 onClick={() => setView('roadside')}
-                className="flex flex-col items-center justify-center p-2.5 bg-black text-[#F5B901] rounded-2xl shadow-lg active:scale-90 transition-transform"
+                className="flex flex-col items-center justify-center py-2 px-1 bg-black text-[#F5B901] rounded-2xl shadow-lg active:scale-90 transition-transform"
               >
-                <Truck size={18} className="mb-1" />
+                <Truck size={16} className="mb-0.5" />
                 <span className="text-[8px] font-black uppercase">Auxilio</span>
               </button>
             </div>
 
             {/* PHASE-SPECIFIC CONTROLS */}
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {rideStatus === RideStatus.ACCEPTED && (
                 <button
                   onClick={() => handleUpdateRideStatus(RideStatus.ARRIVED)}
-                  className="w-full bg-blue-700 text-white font-black py-5 rounded-[28px] shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all text-xs tracking-widest uppercase"
+                  className="w-full bg-blue-700 text-white font-black py-4 rounded-[24px] shadow-xl flex items-center justify-center gap-2.5 active:scale-95 transition-all text-xs tracking-widest uppercase"
                 >
-                  <MapPin size={20} /> He llegado al punto de recogida
+                  <MapPin size={18} /> He llegado al punto de recogida
                 </button>
               )}
 
               {(rideStatus === RideStatus.ARRIVED || rideStatus === RideStatus.PASSENGER_READY) && (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {/* Courtesy Waiting Timer */}
-                  <div className="bg-blue-50 border border-blue-100 rounded-2xl p-3 flex items-center justify-between">
+                  <div className="bg-blue-50 border border-blue-100 rounded-2xl px-3 py-2 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Clock size={16} className="text-blue-700" />
+                      <Clock size={15} className="text-blue-700" />
                       <span className="text-[10px] font-black text-blue-800 uppercase">
                         {rideStatus === RideStatus.PASSENGER_READY
                           ? 'Pasajero saliendo'
@@ -2254,34 +2289,40 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     </span>
                   </div>
 
-                  {/* PIN Validation Input */}
-                  {activeRide.pin_code && (
-                    <div className="bg-gray-50 border border-gray-200 rounded-2xl p-3">
-                      <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                        <KeyRound size={14} className="text-zippy-dark" /> Ingresa el PIN del Pasajero (4 dígitos)
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={4}
-                        value={enteredPin}
-                        onChange={(e) => {
-                          setEnteredPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
-                          setPinError('');
-                        }}
-                        placeholder="• • • •"
-                        className="w-full text-center text-2xl font-black tracking-[0.5em] bg-white border-2 border-gray-200 rounded-xl py-2 text-zippy-dark outline-none focus:border-zippy-main"
-                      />
-                      {pinError && (
-                        <p className="text-[10px] font-bold text-red-600 mt-1 text-center">{pinError}</p>
-                      )}
-                    </div>
-                  )}
+                  {/* PIN Validation Input — ALWAYS visible at pickup */}
+                  <div className="bg-gray-50 border-2 border-zippy-main/60 rounded-2xl p-3">
+                    <label className="text-[10px] font-black text-zippy-dark uppercase tracking-widest flex items-center gap-1.5 mb-2">
+                      <KeyRound size={14} className="text-zippy-dark" /> Ingresa el PIN del Pasajero (4 dígitos)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={enteredPin}
+                      onChange={(e) => {
+                        setEnteredPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+                        setPinError('');
+                      }}
+                      placeholder="• • • •"
+                      className="w-full text-center text-2xl font-black tracking-[0.5em] bg-white border-2 border-gray-200 rounded-xl py-2 text-zippy-dark outline-none focus:border-zippy-main"
+                    />
+                    {pinError && (
+                      <p className="text-[10px] font-bold text-red-600 mt-1 text-center">{pinError}</p>
+                    )}
+                  </div>
 
-                  {/* Slide-to-Start Control */}
-                  <div className="bg-green-50 border-2 border-green-200 rounded-[24px] p-3">
-                    <p className="text-[10px] font-black text-green-700 uppercase tracking-widest text-center mb-2">
-                      Desliza para Iniciar Viaje →
+                  {/* Direct Start Button + Slide-to-Start */}
+                  <button
+                    type="button"
+                    onClick={handleVerifyPinAndStart}
+                    className="w-full bg-green-600 text-white font-black py-3.5 rounded-[22px] shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-xs tracking-widest uppercase"
+                  >
+                    <CheckCircle2 size={18} /> Validar PIN e Iniciar Viaje
+                  </button>
+
+                  <div className="bg-green-50 border border-green-200 rounded-[20px] px-3 py-2">
+                    <p className="text-[9px] font-black text-green-700 uppercase tracking-widest text-center mb-1">
+                      O desliza para iniciar viaje →
                     </p>
                     <input
                       type="range"
@@ -2300,30 +2341,30 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               {rideStatus === RideStatus.IN_PROGRESS && (
                 <button
                   onClick={() => handleUpdateRideStatus(RideStatus.PAYMENT_PENDING)}
-                  className="w-full bg-green-600 text-white font-black py-5 rounded-[28px] shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all text-xs tracking-widest uppercase"
+                  className="w-full bg-green-600 text-white font-black py-4 rounded-[24px] shadow-xl flex items-center justify-center gap-2.5 active:scale-95 transition-all text-xs tracking-widest uppercase"
                 >
-                  <DollarSign size={20} /> FINALIZAR VIAJE Y COBRAR
+                  <DollarSign size={18} /> FINALIZAR VIAJE Y COBRAR
                 </button>
               )}
 
               {rideStatus === RideStatus.PAYMENT_PENDING && (
-                <div className="space-y-3">
-                  <div className="bg-zippy-main/20 border-2 border-zippy-main rounded-2xl p-4 text-center">
+                <div className="space-y-2.5">
+                  <div className="bg-zippy-main/20 border-2 border-zippy-main rounded-2xl p-3 text-center">
                     <span className="text-[10px] font-black text-zippy-dark/70 uppercase tracking-widest block">
                       Pantalla de Cobro ({activeRide.payment_method === 'card' ? 'Tarjeta' : activeRide.payment_method === 'wallet' ? 'Billetera' : 'Efectivo'})
                     </span>
-                    <span className="text-4xl font-black text-zippy-dark">${activeRide.price} MXN</span>
+                    <span className="text-3xl font-black text-zippy-dark">${activeRide.price} MXN</span>
                   </div>
                   <button
                     onClick={handleConfirmCashReceived}
                     disabled={loading}
-                    className="w-full bg-green-600 text-white font-black py-5 rounded-[28px] shadow-xl flex items-center justify-center gap-2 active:scale-95 text-xs tracking-widest uppercase"
+                    className="w-full bg-green-600 text-white font-black py-4 rounded-[24px] shadow-xl flex items-center justify-center gap-2 active:scale-95 text-xs tracking-widest uppercase"
                   >
                     {loading ? (
                       <Loader2 className="animate-spin" />
                     ) : (
                       <>
-                        <Banknote size={20} />
+                        <Banknote size={18} />
                         {activeRide.payment_method === 'cash'
                           ? 'Confirmar Efectivo Recibido'
                           : 'Confirmar Cobro Completado'}
@@ -2336,9 +2377,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               {(rideStatus === RideStatus.COMPLETED || rideStatus === RideStatus.RATING) && (
                 <button
                   onClick={() => setShowRatePassengerModal(true)}
-                  className="w-full bg-gray-800 text-white font-black py-5 rounded-[28px] shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all text-xs tracking-widest uppercase"
+                  className="w-full bg-gray-800 text-white font-black py-4 rounded-[24px] shadow-xl flex items-center justify-center gap-2.5 active:scale-95 transition-all text-xs tracking-widest uppercase"
                 >
-                  <CheckCircle2 size={20} /> Calificar y Cerrar
+                  <CheckCircle2 size={18} /> Calificar y Cerrar
                 </button>
               )}
             </div>

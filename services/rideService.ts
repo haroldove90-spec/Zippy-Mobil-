@@ -112,6 +112,22 @@ export const generateSecurityPin = (): string => {
   return Math.floor(1000 + Math.random() * 9000).toString();
 };
 
+export const deriveRidePinFromId = (rideId: string): string => {
+  if (!rideId) return '1234';
+  let hash = 0;
+  for (let i = 0; i < rideId.length; i++) {
+    hash = (hash * 31 + rideId.charCodeAt(i)) % 9000;
+  }
+  return String(1000 + Math.abs(hash));
+};
+
+export const getEffectiveRidePin = (ride?: { id?: string; pin_code?: string | null } | null): string => {
+  if (!ride) return '1234';
+  const raw = typeof ride.pin_code === 'string' ? ride.pin_code.trim() : '';
+  if (/^\d{4}$/.test(raw)) return raw;
+  return ride.id ? deriveRidePinFromId(ride.id) : '1234';
+};
+
 export const calculateHaversineKm = (
   lat1: number,
   lon1: number,
@@ -191,10 +207,20 @@ export const saveRideLocalMeta = (rideId: string, meta: Partial<RideLocalMeta>):
 
 export const enrichRideWithLocalMeta = (ride: Ride): Ride => {
   const meta = getRideMetaMap()[ride.id];
-  if (!meta) return ride;
+  const resolvedPin =
+    (typeof ride.pin_code === 'string' && /^\d{4}$/.test(ride.pin_code.trim()) ? ride.pin_code.trim() : '') ||
+    (meta?.pin_code && /^\d{4}$/.test(meta.pin_code) ? meta.pin_code : '') ||
+    deriveRidePinFromId(ride.id);
+
+  if (!meta) {
+    return {
+      ...ride,
+      pin_code: resolvedPin,
+    };
+  }
   return {
     ...ride,
-    pin_code: ride.pin_code || meta.pin_code,
+    pin_code: resolvedPin,
     vehicle_category: ride.vehicle_category || meta.vehicle_category,
     distance_km: ride.distance_km ?? meta.distance_km,
     estimated_minutes: ride.estimated_minutes ?? meta.estimated_minutes,
@@ -221,6 +247,15 @@ const isMissingColumnError = (error: { code?: string; message?: string } | null)
   );
 };
 
+const isPaymentConstraintError = (error: { code?: string; message?: string } | null): boolean => {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    (error.code === '23514' || error.code === '22P02' || msg.includes('check constraint')) &&
+    msg.includes('payment_method')
+  );
+};
+
 export const insertRideResilient = async (
   corePayload: Record<string, unknown>,
   extendedPayload: Record<string, unknown>
@@ -233,12 +268,62 @@ export const insertRideResilient = async (
     return { data: enrichRideWithLocalMeta(firstAttempt.data as Ride), error: null };
   }
 
-  if (isMissingColumnError(firstAttempt.error)) {
-    const fallback = await supabase.from('rides').insert(corePayload).select().single();
-    if (!fallback.error && fallback.data) {
-      saveRideLocalMeta(fallback.data.id, extendedPayload as RideLocalMeta);
-      return { data: enrichRideWithLocalMeta(fallback.data as Ride), error: null };
+  // Attempt 2: Try corePayload + pin_code alone (in case another extended column is missing in DB)
+  if (isMissingColumnError(firstAttempt.error) || isPaymentConstraintError(firstAttempt.error)) {
+    const safeCore = { ...corePayload };
+    if (isPaymentConstraintError(firstAttempt.error)) {
+      delete safeCore.payment_method;
     }
+
+    if (extendedPayload.pin_code) {
+      const withPin = await supabase
+        .from('rides')
+        .insert({ ...safeCore, pin_code: extendedPayload.pin_code })
+        .select()
+        .single();
+      if (!withPin.error && withPin.data) {
+        saveRideLocalMeta(withPin.data.id, extendedPayload as RideLocalMeta);
+        return { data: enrichRideWithLocalMeta(withPin.data as Ride), error: null };
+      }
+    }
+
+    // Attempt 3: Core payload only -> derive deterministic PIN from created ride ID so Driver & Passenger ALWAYS match
+    const fallback = await supabase.from('rides').insert(safeCore).select().single();
+    if (!fallback.error && fallback.data) {
+      const syncedPin = deriveRidePinFromId(fallback.data.id);
+      saveRideLocalMeta(fallback.data.id, {
+        ...(extendedPayload as RideLocalMeta),
+        pin_code: syncedPin,
+      });
+      return {
+        data: enrichRideWithLocalMeta({ ...(fallback.data as Ride), pin_code: syncedPin }),
+        error: null,
+      };
+    }
+
+    // Attempt 4: If payment_method caused a constraint failure on fallback, omit payment_method and let DB default apply
+    if (isPaymentConstraintError(fallback.error)) {
+      const noPayCore = { ...safeCore };
+      delete noPayCore.payment_method;
+      const lastAttempt = await supabase.from('rides').insert(noPayCore).select().single();
+      if (!lastAttempt.error && lastAttempt.data) {
+        const syncedPin = deriveRidePinFromId(lastAttempt.data.id);
+        saveRideLocalMeta(lastAttempt.data.id, {
+          ...(extendedPayload as RideLocalMeta),
+          pin_code: syncedPin,
+        });
+        return {
+          data: enrichRideWithLocalMeta({
+            ...(lastAttempt.data as Ride),
+            pin_code: syncedPin,
+            payment_method: (corePayload.payment_method as Ride['payment_method']) || 'cash',
+          }),
+          error: null,
+        };
+      }
+      return { data: null, error: lastAttempt.error };
+    }
+
     return { data: null, error: fallback.error };
   }
 
