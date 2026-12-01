@@ -14,13 +14,19 @@ function resolveSupabaseUrl(): string {
   if (!candidate) return DEFAULT_SUPABASE_URL;
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol === 'https:' && parsed.hostname.includes('.')) {
-      return candidate;
+    // URL válida de proyecto Supabase (*.supabase.co): usar SIEMPRE solo el origin (sin rutas extra como /rest/v1 o /auth/v1)
+    if (parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co')) {
+      return parsed.origin;
+    }
+    // Si pegaron la URL del panel web de Supabase (supabase.com/dashboard/project/<ref>/...), extraer el project ref
+    const dashboardMatch = parsed.pathname.match(/\/project\/([a-z0-9]{15,30})/i);
+    if (parsed.protocol === 'https:' && parsed.hostname.endsWith('supabase.com') && dashboardMatch?.[1]) {
+      return `https://${dashboardMatch[1]}.supabase.co`;
     }
   } catch {
-    // Fall back to default project URL if env var is malformed
+    // Si la variable está mal formada, usar fallback seguro
   }
-  console.warn('VITE_SUPABASE_URL tiene un formato inválido; usando configuración por defecto.');
+  console.warn('VITE_SUPABASE_URL tiene una ruta o dominio inválido; usando la URL raíz del proyecto Supabase.');
   return DEFAULT_SUPABASE_URL;
 }
 
