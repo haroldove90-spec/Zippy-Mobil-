@@ -815,6 +815,69 @@ ALTER TABLE public.rides
   ADD CONSTRAINT rides_payment_method_valid_chk
   CHECK (payment_method IS NULL OR payment_method IN ('cash', 'card', 'wallet'));
 
+-- =========================================================================
+-- 12. PERFIL PÚBLICO DEL CONDUCTOR PARA PASAJEROS (RPC SEGURA + RLS)
+-- =========================================================================
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS avatar_url TEXT,
+  ADD COLUMN IF NOT EXISTS rating NUMERIC DEFAULT 5.0,
+  ADD COLUMN IF NOT EXISTS trips_completed INTEGER DEFAULT 0;
+
+-- Permitir que usuarios autenticados consulten perfiles de conductores activos
+DROP POLICY IF EXISTS "Allow authenticated read driver profiles" ON public.profiles;
+CREATE POLICY "Allow authenticated read driver profiles" ON public.profiles
+  FOR SELECT
+  USING (auth.uid() = id OR role = 'DRIVER' OR public.is_admin());
+
+-- RPC segura para que el Pasajero siempre pueda visualizar la ficha completa del taxista asignado
+CREATE OR REPLACE FUNCTION public.get_driver_public_profile(p_driver_id UUID)
+RETURNS TABLE (
+  id UUID,
+  full_name TEXT,
+  avatar_url TEXT,
+  phone TEXT,
+  rating NUMERIC,
+  trips_completed INTEGER,
+  car_model TEXT,
+  car_plate TEXT,
+  car_color TEXT,
+  taxi_number TEXT,
+  verification_status TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    p.id,
+    COALESCE(p.full_name, 'Conductor Zippy') AS full_name,
+    p.avatar_url,
+    p.phone,
+    COALESCE(p.rating, 5.0) AS rating,
+    GREATEST(
+      COALESCE(p.trips_completed, 0),
+      (
+        SELECT COUNT(*)::INTEGER
+        FROM public.rides r
+        WHERE r.driver_id = p.id
+          AND r.status IN ('COMPLETED', 'ARCHIVED')
+      )
+    ) AS trips_completed,
+    COALESCE(p.car_model, 'Unidad Zippy') AS car_model,
+    COALESCE(p.car_plate, '---') AS car_plate,
+    COALESCE(p.car_color, 'Blanco') AS car_color,
+    COALESCE(p.taxi_number, '---') AS taxi_number,
+    COALESCE(p.verification_status, 'verified') AS verification_status
+  FROM public.profiles p
+  WHERE p.id = p_driver_id
+    AND auth.role() = 'authenticated'
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_driver_public_profile(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_driver_public_profile(UUID) TO authenticated;
+
 -- Refrescar caché de esquema de PostgREST (Supabase API)
 NOTIFY pgrst, 'reload schema';
 

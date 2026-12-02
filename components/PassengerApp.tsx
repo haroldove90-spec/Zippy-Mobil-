@@ -126,9 +126,13 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   const [driverStatusViewOpen, setDriverStatusViewOpen] = useState(false);
 
   const [availableTarifas, setAvailableTarifas] = useState<DriverTarifa[]>([]);
-  const [selectedDriver, setSelectedDriver] = useState<(DriverTarifa & { phone?: string }) | null>(null);
+  const [selectedDriver, setSelectedDriver] = useState<
+    (DriverTarifa & { phone?: string; verificationStatus?: string }) | null
+  >(null);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
-  const [viewingDriver, setViewingDriver] = useState<DriverTarifa | null>(null);
+  const [viewingDriver, setViewingDriver] = useState<
+    (DriverTarifa & { phone?: string; verificationStatus?: string }) | null
+  >(null);
   const [nearbyDrivers, setNearbyDrivers] = useState<MapEntity[]>([]);
 
   // COORDENADAS & GPS REAL
@@ -522,25 +526,46 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   }, [passengerLocation, destinationCoords, status, tariffConfig, vehicleCategory, geofences]);
 
   const fetchDriverProfile = useCallback(async (driverId: string, price: number, rideId: string) => {
-    const { data: driverData } = await supabase.from('profiles').select('*').eq('id', driverId).single();
-    const drvInfo: DriverTarifa & { phone?: string } = {
+    let driverData: Record<string, any> | null = null;
+
+    // 1. Consulta segura vía RPC (funciona incluso con RLS estricto en public.profiles)
+    try {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('get_driver_public_profile', {
+        p_driver_id: driverId,
+      });
+      if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+        driverData = rpcData[0];
+      }
+    } catch {
+      // Fallback directo abajo
+    }
+
+    // 2. Respaldo directo a profiles si la RPC aún no ha sido ejecutada
+    if (!driverData) {
+      const { data: directData } = await supabase.from('profiles').select('*').eq('id', driverId).maybeSingle();
+      if (directData) driverData = directData;
+    }
+
+    const driverName = driverData?.full_name || 'Conductor Zippy';
+    const drvInfo: DriverTarifa & { phone?: string; verificationStatus?: string } = {
       id: 'assigned-' + driverId,
       ride_id: rideId,
       driver_id: driverId,
-      name: driverData?.full_name || 'Conductor Zippy',
-      rating: driverData?.rating || 5.0,
-      carModel: driverData?.car_model || 'Vehículo',
-      carPlate: driverData?.car_plate || '---',
+      name: driverName,
+      rating: Number(driverData?.rating || 5.0),
+      carModel: driverData?.car_model || 'Unidad Zippy',
+      carPlate: driverData?.car_plate || 'Por confirmar',
       carColor: driverData?.car_color || 'Blanco',
       taxiNumber: driverData?.taxi_number || '---',
       price,
       eta: 5,
       avatarUrl:
         driverData?.avatar_url ||
-        `https://ui-avatars.com/api/?name=${encodeURIComponent(driverData?.full_name || 'Zippy')}&background=003A70&color=fff`,
+        `https://ui-avatars.com/api/?name=${encodeURIComponent(driverName)}&background=000000&color=F5B901`,
       distance: 0,
-      tripsCompleted: driverData?.trips_completed || 0,
-      phone: driverData?.phone,
+      tripsCompleted: Number(driverData?.trips_completed || 0),
+      phone: driverData?.phone || '',
+      verificationStatus: driverData?.verification_status || 'verified',
     };
     setSelectedDriver(drvInfo);
   }, []);
@@ -2729,45 +2754,52 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                 </div>
 
                 <div className="p-6 pb-8">
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-4">
+                  <div className="flex items-start justify-between mb-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setViewingDriver(selectedDriver)}
+                      className="flex items-center gap-3.5 text-left group active:scale-[0.98] transition-transform min-w-0"
+                    >
                       <div
-                        className={`w-16 h-16 rounded-full p-1 bg-gradient-to-tr from-zippy-main to-zippy-dark transition-all ${
-                          status === RideStatus.ARRIVED ? 'scale-110 ring-4 ring-green-400 ring-offset-2' : ''
+                        className={`w-16 h-16 rounded-full p-1 bg-gradient-to-tr from-zippy-main to-zippy-dark transition-all flex-shrink-0 ${
+                          status === RideStatus.ARRIVED ? 'scale-105 ring-4 ring-green-400 ring-offset-2' : ''
                         }`}
                       >
                         <img
                           src={selectedDriver.avatarUrl}
-                          alt="Driver"
+                          alt={selectedDriver.name}
                           className="w-full h-full rounded-full object-cover border-2 border-white"
                         />
                       </div>
-                      <div>
-                        <h2 className="text-2xl font-black text-zippy-dark leading-none mb-1">
+                      <div className="min-w-0">
+                        <h2 className="text-xl font-black text-zippy-dark leading-tight mb-0.5 truncate group-hover:text-[#005EDD] transition-colors">
                           {selectedDriver.name}
                         </h2>
                         <div className="flex items-center gap-2 text-gray-500 text-[10px] font-bold uppercase">
-                          <span>★ {selectedDriver.rating}</span>
+                          <span>★ {Number(selectedDriver.rating).toFixed(1)}</span>
                           <span>•</span>
                           <span>{selectedDriver.tripsCompleted} Viajes</span>
                         </div>
+                        <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-black text-[#005EDD] uppercase tracking-wider">
+                          Ver perfil del taxista <ChevronRight size={12} />
+                        </span>
                       </div>
-                    </div>
+                    </button>
 
                     {activeRide?.is_paid ? (
-                      <div className="px-4 py-2 rounded-xl bg-green-100 text-green-700 font-black text-[10px] uppercase tracking-widest flex items-center gap-2 shadow-sm border border-green-200">
+                      <div className="px-4 py-2 rounded-xl bg-green-100 text-green-700 font-black text-[10px] uppercase tracking-widest flex items-center gap-2 shadow-sm border border-green-200 flex-shrink-0">
                         <CheckCircle2 size={14} /> PAGO LISTO
                       </div>
                     ) : status === RideStatus.IN_PROGRESS ? (
                       <button
                         onClick={handleOpenEarlyPayment}
-                        className="px-4 py-2 rounded-xl bg-zippy-dark text-white font-black text-[10px] uppercase tracking-widest shadow-lg hover:scale-105 transition-transform"
+                        className="px-4 py-2 rounded-xl bg-zippy-dark text-white font-black text-[10px] uppercase tracking-widest shadow-lg hover:scale-105 transition-transform flex-shrink-0"
                       >
                         PAGAR AHORA
                       </button>
                     ) : (
                       <div
-                        className={`px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-md ${
+                        className={`px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-md flex-shrink-0 ${
                           status === RideStatus.ARRIVED
                             ? 'bg-green-500 text-white animate-pulse scale-105'
                             : 'bg-zippy-dark text-white'
@@ -2798,12 +2830,14 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                     </div>
                   )}
 
-                  {/* Ficha del vehículo (incluyendo Color) */}
-                  <div
-                    className={`flex gap-4 mb-5 p-4 rounded-3xl border transition-colors ${
+                  {/* Ficha del vehículo (tocable para abrir perfil completo del taxista) */}
+                  <button
+                    type="button"
+                    onClick={() => setViewingDriver(selectedDriver)}
+                    className={`w-full text-left flex items-center justify-between gap-4 mb-5 p-4 rounded-3xl border transition-colors active:scale-[0.99] ${
                       status === RideStatus.ARRIVED
                         ? 'bg-green-50 border-green-200'
-                        : 'bg-gray-50 border-gray-100'
+                        : 'bg-gray-50 border-gray-100 hover:border-gray-200'
                     }`}
                   >
                     <div className="flex-1 flex flex-col justify-center">
@@ -2820,7 +2854,10 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                         </span>
                       </div>
                     </div>
-                  </div>
+                    <div className="p-2 bg-white rounded-full border border-gray-200 text-gray-500">
+                      <User size={16} />
+                    </div>
+                  </button>
 
                   <div className="grid grid-cols-4 gap-2">
                     <button
@@ -2958,25 +2995,106 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
         />
       )}
       {viewingDriver && (
-        <div className="fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-xs rounded-[32px] p-6 text-center relative shadow-2xl">
-            <button
-              onClick={() => setViewingDriver(null)}
-              className="absolute top-4 right-4 p-2 bg-gray-100 rounded-full text-gray-500"
-            >
-              <X size={18} />
-            </button>
-            <img
-              src={viewingDriver.avatarUrl}
-              className="w-20 h-20 rounded-full mx-auto mb-3 object-cover border-4 border-zippy-main"
-            />
-            <h3 className="font-black text-zippy-dark text-lg">{viewingDriver.name}</h3>
-            <p className="text-xs font-bold text-gray-500 mb-2">
-              ★ {viewingDriver.rating} • {viewingDriver.tripsCompleted} viajes
-            </p>
-            <p className="text-xs font-bold text-zippy-dark bg-gray-50 p-3 rounded-2xl">
-              {viewingDriver.carModel} • {viewingDriver.carPlate}
-            </p>
+        <div
+          className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setViewingDriver(null)}
+        >
+          <div
+            className="bg-white w-full max-w-sm rounded-[32px] overflow-hidden relative shadow-2xl max-h-[88dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-black text-white px-6 pt-6 pb-10 text-center relative">
+              <button
+                type="button"
+                onClick={() => setViewingDriver(null)}
+                className="absolute top-4 right-4 p-2 bg-white/15 hover:bg-white/25 rounded-full text-white"
+              >
+                <X size={18} />
+              </button>
+              <div className="inline-flex items-center gap-1.5 bg-green-600 text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-4">
+                <ShieldCheck size={13} /> Conductor Verificado Zippy
+              </div>
+              <img
+                src={viewingDriver.avatarUrl}
+                alt={viewingDriver.name}
+                className="w-24 h-24 rounded-full mx-auto object-cover border-4 border-[#F5B901] shadow-xl"
+              />
+              <h3 className="font-black text-white text-xl mt-3 leading-tight">{viewingDriver.name}</h3>
+              <div className="flex items-center justify-center gap-3 mt-1.5 text-xs font-bold text-[#F5B901]">
+                <span>★ {Number(viewingDriver.rating || 5).toFixed(1)}</span>
+                <span className="text-white/40">•</span>
+                <span className="text-white/90">{viewingDriver.tripsCompleted || 0} viajes completados</span>
+              </div>
+            </div>
+
+            <div className="p-5 -mt-5 bg-white rounded-t-[28px] relative space-y-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                  <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">
+                    Unidad / Económico
+                  </span>
+                  <span className="text-sm font-black text-black mt-0.5 block">
+                    {viewingDriver.taxiNumber || '---'}
+                  </span>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                  <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">
+                    Placas
+                  </span>
+                  <span className="text-sm font-mono font-black text-black mt-0.5 block">
+                    {viewingDriver.carPlate || '---'}
+                  </span>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                  <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">
+                    Vehículo
+                  </span>
+                  <span className="text-xs font-black text-black mt-0.5 block truncate">
+                    {viewingDriver.carModel || 'Unidad Zippy'}
+                  </span>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                  <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">
+                    Color
+                  </span>
+                  <span className="text-xs font-black text-black mt-0.5 block">
+                    {viewingDriver.carColor || 'Blanco'}
+                  </span>
+                </div>
+              </div>
+
+              {viewingDriver.phone && (
+                <div className="bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 flex items-center justify-between">
+                  <div>
+                    <span className="text-[9px] font-black text-blue-700 uppercase tracking-widest block">
+                      Teléfono del Conductor
+                    </span>
+                    <span className="text-sm font-black text-black">{viewingDriver.phone}</span>
+                  </div>
+                  <Phone size={18} className="text-[#005EDD]" />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCallDriver}
+                  className="py-3.5 bg-black text-[#F5B901] rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <Phone size={16} /> Llamar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingDriver(null);
+                    setChatOpen(true);
+                  }}
+                  className="py-3.5 bg-[#005EDD] text-white rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                >
+                  <MessageSquare size={16} /> Chat
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

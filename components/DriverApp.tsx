@@ -96,8 +96,13 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   // PIN Validation, Swipe-to-Start & Waiting Timer
   const [enteredPin, setEnteredPin] = useState('');
   const [pinError, setPinError] = useState('');
+  const [showPinModal, setShowPinModal] = useState(false);
   const [slideProgress, setSlideProgress] = useState(0);
   const [waitSeconds, setWaitSeconds] = useState(0);
+  const activeRideRef = useRef<Ride | null>(null);
+  useEffect(() => {
+    activeRideRef.current = activeRide;
+  }, [activeRide]);
 
   // Step 7: Rate Passenger Modal & Wallet Withdrawal
   const [showRatePassengerModal, setShowRatePassengerModal] = useState(false);
@@ -330,6 +335,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     setRequestPassenger(null);
     setEnteredPin('');
     setPinError('');
+    setShowPinModal(false);
     setSlideProgress(0);
     setWaitSeconds(0);
     setShowRatePassengerModal(false);
@@ -543,7 +549,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         ) {
           setShowRatePassengerModal(true);
         }
-      } else if (activeRide && !showRatePassengerModal) {
+      } else if (activeRideRef.current && !showRatePassengerModal) {
         handleResetToIdle();
       }
     };
@@ -551,12 +557,13 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     if (isOnline) fetchRequesting();
 
     const backupInterval = setInterval(async () => {
-      if (!isOnline || !driverProfile.id || !activeRide) return;
-      const { data } = await supabase.from('rides').select('*').eq('id', activeRide.id).single();
+      const currentRide = activeRideRef.current;
+      if (!isOnline || !driverProfile.id || !currentRide) return;
+      const { data } = await supabase.from('rides').select('*').eq('id', currentRide.id).single();
       if (!data) return;
       const updated = enrichRideWithLocalMeta(data as Ride);
 
-      if (updated.tip_amount && updated.tip_amount > (activeRide.tip_amount || 0)) {
+      if (updated.tip_amount && updated.tip_amount > (currentRide.tip_amount || 0)) {
         playSound(SOUNDS.cash);
         speak(`¡Recibiste una propina de ${updated.tip_amount} pesos!`);
         setTipNotification({
@@ -582,7 +589,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           setRideStatus(updated.status);
           setShowRatePassengerModal(true);
         }
-      } else if (updated.status !== activeRide.status || updated.is_paid !== activeRide.is_paid) {
+      } else if (updated.status !== currentRide.status || updated.is_paid !== currentRide.is_paid) {
         setActiveRide(updated);
         setRideStatus(updated.status);
       }
@@ -593,7 +600,12 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rides' }, (payload) => {
         const newRide = enrichRideWithLocalMeta(payload.new as Ride);
         const currentIgnored: string[] = JSON.parse(localStorage.getItem('zippy_ignored_rides') || '[]');
-        if (newRide.status === RideStatus.REQUESTING && !currentIgnored.includes(newRide.id) && isOnline && !activeRide) {
+        if (
+          newRide.status === RideStatus.REQUESTING &&
+          !currentIgnored.includes(newRide.id) &&
+          isOnline &&
+          !activeRideRef.current
+        ) {
           setAvailableRides((prev) => {
             if (prev.find((r) => r.id === newRide.id)) return prev;
             return [newRide, ...prev];
@@ -604,8 +616,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rides' }, (payload) => {
         const updated = enrichRideWithLocalMeta(payload.new as Ride);
+        const currentRide = activeRideRef.current;
 
-        if (updated.driver_id === driverProfile.id && updated.status === RideStatus.ACCEPTED && !activeRide) {
+        if (updated.driver_id === driverProfile.id && updated.status === RideStatus.ACCEPTED && !currentRide) {
           setPendingOffer(null);
           setActiveRide(updated);
           setRideStatus(RideStatus.ACCEPTED);
@@ -617,11 +630,11 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           setShowPassengerModal(false);
         }
 
-        if (activeRide && updated.id === activeRide.id) {
+        if (currentRide && updated.id === currentRide.id) {
           const driverAlreadyRated =
             updated.driver_rating_for_passenger != null || isRideRatedByDriver(updated.id);
 
-          if (updated.is_paid && !activeRide.is_paid && !driverAlreadyRated) {
+          if (updated.is_paid && !currentRide.is_paid && !driverAlreadyRated) {
             playSound(SOUNDS.cash);
             speak('Pago confirmado por el pasajero.');
             showToast('¡Pago recibido! Califica al pasajero.', 'success');
@@ -635,7 +648,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             setShowRatePassengerModal(true);
           }
 
-          if (updated.tip_amount && updated.tip_amount > (activeRide.tip_amount || 0)) {
+          if (updated.tip_amount && updated.tip_amount > (currentRide.tip_amount || 0)) {
             playSound(SOUNDS.cash);
             speak(`¡Recibiste una propina de ${updated.tip_amount} pesos!`);
             setTipNotification({
@@ -668,7 +681,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             return;
           }
 
-          setRideStatus(updated.status);
+          if (updated.status !== currentRide.status) {
+            setRideStatus(updated.status);
+          }
           setActiveRide((prev) => (prev ? { ...prev, ...updated } : updated));
         }
 
@@ -682,12 +697,13 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       })
       .subscribe();
 
-    const msgChannel = activeRide?.id
+    const activeRideId = activeRide?.id;
+    const msgChannel = activeRideId
       ? supabase
-          .channel(`driver_messages:${driverProfile.id}:${activeRide.id}`)
+          .channel(`driver_messages:${driverProfile.id}:${activeRideId}`)
           .on(
             'postgres_changes',
-            { event: 'INSERT', schema: 'public', table: 'messages', filter: `ride_id=eq.${activeRide.id}` },
+            { event: 'INSERT', schema: 'public', table: 'messages', filter: `ride_id=eq.${activeRideId}` },
             (payload) => {
               const msg = payload.new as any;
               if (msg.sender_id !== driverProfile.id) {
@@ -710,8 +726,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
     isAuthenticated,
     isOnline,
     driverProfile.id,
-    activeRide,
-    rideStatus,
+    activeRide?.id,
     newRequestAlert?.id,
     showRatePassengerModal,
     fetchPassengerDetails,
@@ -906,6 +921,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         playSound(SOUNDS.newRequest);
         speak('Has llegado al punto de recogida. Solicita el PIN al pasajero.');
         showToast('Llegada notificada. Pide el PIN de 4 dígitos al pasajero.', 'info');
+        setEnteredPin('');
+        setPinError('');
+        setShowPinModal(true);
         await supabase.from('messages').insert({
           ride_id: activeRide.id,
           sender_id: driverProfile.id,
@@ -915,6 +933,9 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       }
 
       if (newStatus === RideStatus.IN_PROGRESS) {
+        setShowPinModal(false);
+        setEnteredPin('');
+        setPinError('');
         speak('PIN verificado. Iniciando viaje al destino.');
         showToast('¡Viaje iniciado hacia el destino!', 'success');
       }
@@ -930,21 +951,72 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
   };
 
   // --- VALIDATE PIN + START RIDE ---
-  const handleVerifyPinAndStart = (): void => {
+  const handleVerifyPinAndStart = (overridePin?: string): void => {
     if (!activeRide) return;
+    const candidate = (overridePin ?? enteredPin).trim();
+    if (candidate.length < 4) {
+      setPinError('Ingresa los 4 dígitos del PIN que aparece en el celular del pasajero.');
+      setSlideProgress(0);
+      return;
+    }
     const expectedPin = getEffectiveRidePin(activeRide);
-    if (enteredPin.trim() !== expectedPin) {
-      setPinError('PIN incorrecto. Solicita el código de 4 dígitos al pasajero.');
+    if (candidate !== expectedPin) {
+      setPinError('PIN incorrecto. Verifica los 4 dígitos con tu pasajero.');
       setSlideProgress(0);
       return;
     }
     setPinError('');
+    setShowPinModal(false);
     handleUpdateRideStatus(RideStatus.IN_PROGRESS);
   };
+
+  const handlePinKeyPress = (digit: string): void => {
+    setPinError('');
+    setEnteredPin((prev) => {
+      if (prev.length >= 4) return prev;
+      return prev + digit;
+    });
+  };
+
+  const handlePinBackspace = (): void => {
+    setPinError('');
+    setEnteredPin((prev) => prev.slice(0, -1));
+  };
+
+  const handlePinClear = (): void => {
+    setPinError('');
+    setEnteredPin('');
+  };
+
+  // Soporte de teclado físico cuando el modal de PIN está abierto
+  useEffect(() => {
+    if (!showPinModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handlePinKeyPress(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handlePinBackspace();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleVerifyPinAndStart();
+      } else if (e.key === 'Escape') {
+        setShowPinModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const handleSlideToStart = (value: number) => {
     setSlideProgress(value);
     if (value >= 92 && activeRide) {
+      if (enteredPin.trim().length < 4) {
+        setSlideProgress(0);
+        setShowPinModal(true);
+        return;
+      }
       handleVerifyPinAndStart();
     }
   };
@@ -1846,6 +1918,107 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
       {(showPassengerModal || newRequestAlert) && renderPassengerModal()}
       {showRatePassengerModal && renderRatePassengerModal()}
 
+      {/* MODAL DEDICADO DE INGRESO DE PIN CON TECLADO NUMÉRICO EN PANTALLA */}
+      {showPinModal && activeRide && (rideStatus === RideStatus.ARRIVED || rideStatus === RideStatus.PASSENGER_READY) && (
+        <div className="fixed inset-0 z-[10001] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white w-full max-w-sm rounded-[32px] overflow-hidden shadow-2xl border-2 border-[#F5B901]">
+            <div className="bg-black text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-[#F5B901] text-black rounded-xl">
+                  <KeyRound size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wider">PIN del Pasajero</h3>
+                  <p className="text-[10px] font-bold text-white/70">
+                    {requestPassenger?.name || 'Solicita los 4 dígitos al abordar'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="p-2 bg-white/10 hover:bg-white/20 rounded-full text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* 4 Casillas visuales del PIN */}
+              <div className="grid grid-cols-4 gap-2.5">
+                {[0, 1, 2, 3].map((idx) => {
+                  const char = enteredPin[idx] || '';
+                  const isCurrent = enteredPin.length === idx;
+                  return (
+                    <div
+                      key={idx}
+                      className={`h-14 rounded-2xl border-2 flex items-center justify-center text-3xl font-black transition-all ${
+                        char
+                          ? 'bg-[#F5B901]/15 border-[#F5B901] text-black'
+                          : isCurrent
+                          ? 'bg-blue-50 border-[#005EDD] text-gray-400'
+                          : 'bg-gray-50 border-gray-200 text-gray-300'
+                      }`}
+                    >
+                      {char || '•'}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {pinError && (
+                <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 text-center">
+                  {pinError}
+                </p>
+              )}
+
+              {/* Teclado numérico táctil 0-9 integrado (nunca tapado por teclado Android) */}
+              <div className="grid grid-cols-3 gap-2">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onClick={() => handlePinKeyPress(digit)}
+                    className="h-12 bg-gray-100 hover:bg-gray-200 active:scale-95 rounded-2xl text-xl font-black text-black transition-all shadow-sm"
+                  >
+                    {digit}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={handlePinClear}
+                  className="h-12 bg-red-50 hover:bg-red-100 active:scale-95 rounded-2xl text-[10px] font-black uppercase text-red-600 transition-all"
+                >
+                  Limpiar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePinKeyPress('0')}
+                  className="h-12 bg-gray-100 hover:bg-gray-200 active:scale-95 rounded-2xl text-xl font-black text-black transition-all shadow-sm"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePinBackspace}
+                  className="h-12 bg-gray-200 hover:bg-gray-300 active:scale-95 rounded-2xl text-xs font-black text-black transition-all"
+                >
+                  ⌫
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleVerifyPinAndStart()}
+                className="w-full py-4 bg-green-600 hover:bg-green-700 active:scale-95 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 transition-all"
+              >
+                <CheckCircle2 size={18} /> Validar PIN e Iniciar Viaje
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {tipNotification && (
         <div className="absolute top-20 inset-x-4 z-50 animate-slide-down">
           <div className="bg-zippy-main text-zippy-dark p-4 rounded-2xl shadow-2xl flex items-center gap-4 border-2 border-white">
@@ -2289,35 +2462,63 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     </span>
                   </div>
 
-                  {/* PIN Validation Input — ALWAYS visible at pickup */}
+                  {/* PIN Validation Card — Toca para abrir teclado numérico integrado */}
                   <div className="bg-gray-50 border-2 border-zippy-main/60 rounded-2xl p-3">
-                    <label className="text-[10px] font-black text-zippy-dark uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                      <KeyRound size={14} className="text-zippy-dark" /> Ingresa el PIN del Pasajero (4 dígitos)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={4}
-                      value={enteredPin}
-                      onChange={(e) => {
-                        setEnteredPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-black text-zippy-dark uppercase tracking-widest flex items-center gap-1.5">
+                        <KeyRound size={14} className="text-zippy-dark" /> PIN del Pasajero (4 dígitos)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinError('');
+                          setShowPinModal(true);
+                        }}
+                        className="text-[10px] font-black text-[#005EDD] uppercase underline"
+                      >
+                        Abrir teclado
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
                         setPinError('');
+                        setShowPinModal(true);
                       }}
-                      placeholder="• • • •"
-                      className="w-full text-center text-2xl font-black tracking-[0.5em] bg-white border-2 border-gray-200 rounded-xl py-2 text-zippy-dark outline-none focus:border-zippy-main"
-                    />
+                      className="w-full grid grid-cols-4 gap-2 active:scale-[0.99] transition-transform"
+                    >
+                      {[0, 1, 2, 3].map((idx) => (
+                        <div
+                          key={idx}
+                          className={`h-11 rounded-xl border-2 flex items-center justify-center text-xl font-black ${
+                            enteredPin[idx]
+                              ? 'bg-white border-[#F5B901] text-black'
+                              : 'bg-white border-gray-200 text-gray-300'
+                          }`}
+                        >
+                          {enteredPin[idx] || '•'}
+                        </div>
+                      ))}
+                    </button>
                     {pinError && (
-                      <p className="text-[10px] font-bold text-red-600 mt-1 text-center">{pinError}</p>
+                      <p className="text-[10px] font-bold text-red-600 mt-1.5 text-center">{pinError}</p>
                     )}
                   </div>
 
-                  {/* Direct Start Button + Slide-to-Start */}
+                  {/* Direct Start / Open PIN Button */}
                   <button
                     type="button"
-                    onClick={handleVerifyPinAndStart}
+                    onClick={() => {
+                      if (enteredPin.trim().length < 4) {
+                        setShowPinModal(true);
+                      } else {
+                        handleVerifyPinAndStart();
+                      }
+                    }}
                     className="w-full bg-green-600 text-white font-black py-3.5 rounded-[22px] shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-xs tracking-widest uppercase"
                   >
-                    <CheckCircle2 size={18} /> Validar PIN e Iniciar Viaje
+                    <KeyRound size={18} />{' '}
+                    {enteredPin.length === 4 ? 'Validar PIN e Iniciar Viaje' : 'Ingresar PIN e Iniciar Viaje'}
                   </button>
 
                   <div className="bg-green-50 border border-green-200 rounded-[20px] px-3 py-2">
