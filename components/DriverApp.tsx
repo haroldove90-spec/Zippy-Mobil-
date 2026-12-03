@@ -1388,7 +1388,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               </div>
               <div className="text-right">
                 {distToPickup !== null && (
-                  <span className="block text-xs font-black text-blue-700 bg-blue-50 px-3 py-1 rounded-xl mb-1">
+                  <span className="block text-xs font-black text-black bg-[#F5B901]/25 px-3 py-1 rounded-xl mb-1">
                     A {distToPickup.toFixed(1)} km ({etaToPickup} min)
                   </span>
                 )}
@@ -1512,7 +1512,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
 
   // --- EDITABLE PROFILE VIEW ---
   const renderProfile = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative">
         <button
           onClick={() => setView('home')}
@@ -1632,7 +1632,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
 
         <button
           onClick={() => setIsApplying(true)}
-          className="w-full py-4 rounded-2xl bg-blue-50 text-blue-700 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2"
+          className="w-full py-4 rounded-2xl bg-black text-[#F5B901] font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2"
         >
           <ShieldCheck size={18} /> Actualizar Documentación
         </button>
@@ -1657,7 +1657,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
 
   // --- HISTORY VIEW (COMPLETED + ARCHIVED) ---
   const renderHistory = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative sticky top-0 z-10">
         <button
           onClick={() => setView('home')}
@@ -1718,7 +1718,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
 
   // --- WALLET VIEW WITH DAILY / WEEKLY / TOTAL BREAKDOWN + WITHDRAWAL ---
   const renderWallet = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative sticky top-0 z-10">
         <button
           onClick={() => setView('home')}
@@ -1760,7 +1760,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             </div>
             <div>
               <p className="text-[9px] font-black text-gray-400 uppercase">Viajes</p>
-              <p className="font-black text-blue-600 text-sm">{filteredWalletRides.length}</p>
+              <p className="font-black text-black text-sm">{filteredWalletRides.length}</p>
             </div>
           </div>
 
@@ -1844,7 +1844,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                 {authError}
               </p>
             )}
-            <button disabled={loading} className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-lg active:scale-95 transition-all uppercase tracking-wide text-xs disabled:opacity-60">
+            <button disabled={loading} className="w-full bg-[#F5B901] hover:bg-black hover:text-[#F5B901] text-black font-black py-3 rounded-xl shadow-lg active:scale-95 transition-all uppercase tracking-wide text-xs disabled:opacity-60">
               {loading ? (
                 <Loader2 className="animate-spin mx-auto w-5 h-5" />
               ) : authMode === 'login' ? (
@@ -1856,7 +1856,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             <button
               type="button"
               onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
-              className="w-full text-[10px] font-black text-[#005EDD] uppercase tracking-widest mt-2 underline text-center block"
+              className="w-full text-[10px] font-black text-black uppercase tracking-widest mt-2 underline text-center block"
             >
               {authMode === 'login' ? 'Regístrate' : 'Inicia Sesión'}
             </button>
@@ -1956,7 +1956,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                         char
                           ? 'bg-[#F5B901]/15 border-[#F5B901] text-black'
                           : isCurrent
-                          ? 'bg-blue-50 border-[#005EDD] text-gray-400'
+                          ? 'bg-amber-50 border-[#F5B901] text-gray-500'
                           : 'bg-gray-50 border-gray-200 text-gray-300'
                       }`}
                     >
@@ -2095,11 +2095,11 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                   value={roadsideNote}
                   onChange={(e) => setRoadsideNote(e.target.value)}
                   placeholder="Ej: Llanta ponchada en Periférico Norte, dirección sur..."
-                  className="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-black outline-none focus:border-[#005EDD] resize-none"
+                  className="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-2xl text-xs font-bold text-black outline-none focus:border-[#F5B901] resize-none"
                 />
               </div>
 
-              <div className="bg-blue-50 border border-blue-100 rounded-2xl p-3 text-[11px] font-bold text-[#005EDD] flex items-center gap-2">
+              <div className="bg-amber-50 border border-[#F5B901]/40 rounded-2xl p-3 text-[11px] font-bold text-black flex items-center gap-2">
                 <MapPin size={15} className="shrink-0" />
                 <span>
                   {currentLocation
@@ -2112,7 +2112,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                 type="button"
                 disabled={roadsideLoading}
                 onClick={handleRequestRoadsideAssistance}
-                className="w-full py-4 rounded-2xl bg-black text-[#F5B901] hover:bg-[#005EDD] hover:text-white font-black text-xs uppercase tracking-widest shadow-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full py-4 rounded-2xl bg-black text-[#F5B901] hover:bg-[#F5B901] hover:text-black font-black text-xs uppercase tracking-widest shadow-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {roadsideLoading ? <Loader2 size={18} className="animate-spin" /> : <Truck size={18} />}
                 Solicitar Auxilio Vial Ahora
@@ -2165,7 +2165,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setView('profile')}
-            className="w-11 h-11 rounded-2xl overflow-hidden border-2 border-blue-700 shadow-lg active:scale-90 transition-transform"
+            className="w-11 h-11 rounded-2xl overflow-hidden border-2 border-[#F5B901] shadow-lg active:scale-90 transition-transform"
           >
             <img
               src={
@@ -2194,7 +2194,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             type="button"
             onClick={toggleOnline}
             className={`px-6 py-3 rounded-2xl font-black text-[10px] uppercase transition-all shadow-xl active:scale-95 ${
-              isOnline ? 'bg-red-600 text-white' : 'bg-[#005EDD] text-white'
+              isOnline ? 'bg-red-600 text-white' : 'bg-[#F5B901] text-black'
             }`}
           >
             {isOnline ? 'Finalizar' : 'Iniciar'}
@@ -2234,7 +2234,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
           }`}
         >
           <div className="mt-2 space-y-4 pointer-events-auto pb-10">
-            <div className="flex items-center justify-between bg-blue-900/95 backdrop-blur-md px-5 py-3 rounded-full shadow-2xl border border-white/10">
+            <div className="flex items-center justify-between bg-black/95 backdrop-blur-md px-5 py-3 rounded-full shadow-2xl border border-[#F5B901]/35">
               <div className="flex items-center gap-2">
                 <h3 className="text-[9px] font-black text-white uppercase tracking-[0.2em]">
                   Solicitudes ({availableRides.length})
@@ -2243,7 +2243,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               </div>
               <button
                 onClick={() => setIsRequestsMinimized(!isRequestsMinimized)}
-                className="text-white hover:bg-white/20 rounded-full p-1 transition-colors"
+                className="text-[#F5B901] hover:bg-white/10 rounded-full p-1 transition-colors"
               >
                 {isRequestsMinimized ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
               </button>
@@ -2251,7 +2251,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             {!isRequestsMinimized &&
               (availableRides.length === 0 ? (
                 <div className="bg-white/80 p-10 rounded-[40px] text-center backdrop-blur-md border border-gray-100 shadow-xl">
-                  <Loader2 className="animate-spin text-blue-700 mx-auto mb-4" size={32} />
+                  <Loader2 className="animate-spin text-[#F5B901] mx-auto mb-4" size={32} />
                   <p className="text-[10px] font-black text-zippy-dark uppercase tracking-widest leading-relaxed">
                     Buscando pasajeros...
                   </p>
@@ -2322,13 +2322,15 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         </div>
       )}
 
-      {/* ACTIVE RIDE PANEL */}
+      {/* ACTIVE RIDE PANEL / PERSISTENT BOTTOM NAVIGATION */}
       <div
-        className={`absolute inset-x-0 bottom-0 z-30 pointer-events-none p-0 flex flex-col transition-transform duration-300 ease-in-out ${
-          isPanelMinimized ? 'translate-y-[82%]' : 'translate-y-0'
+        className={`absolute inset-x-0 bottom-0 ${
+          isOnline && activeRide ? 'z-30' : 'z-[45]'
+        } pointer-events-none p-0 flex flex-col transition-transform duration-300 ease-in-out ${
+          isOnline && activeRide && isPanelMinimized ? 'translate-y-[82%]' : 'translate-y-0'
         }`}
       >
-        {isOnline && (activeRide || view === 'home') && (
+        {isOnline && activeRide && (
           <div className="pointer-events-auto flex justify-end px-4 pb-2">
             <button
               onClick={() => setIsPanelMinimized(!isPanelMinimized)}
@@ -2340,7 +2342,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
         )}
 
         {isOnline && activeRide ? (
-          <div className="pointer-events-auto bg-white rounded-t-[32px] px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)] border-t-4 border-blue-700 animate-slide-up max-h-[78dvh] overflow-y-auto">
+          <div className="pointer-events-auto bg-white rounded-t-[32px] px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)] border-t-4 border-[#F5B901] animate-slide-up max-h-[78dvh] overflow-y-auto">
             <div className="flex justify-between items-center mb-3">
               <div className="max-w-[72%]">
                 <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-0.5">
@@ -2385,13 +2387,13 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               <div className="grid grid-cols-2 gap-2 mb-3">
                 <button
                   onClick={() => openExternalNav('google')}
-                  className="py-2 bg-blue-50 text-blue-700 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-blue-100"
+                  className="py-2 bg-black text-[#F5B901] rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-black"
                 >
                   <Navigation size={14} /> Google Maps <ExternalLink size={12} />
                 </button>
                 <button
                   onClick={() => openExternalNav('waze')}
-                  className="py-2 bg-cyan-50 text-cyan-800 rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-cyan-100"
+                  className="py-2 bg-[#F5B901]/20 text-black rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-1.5 border border-[#F5B901]/40"
                 >
                   <Navigation2 size={14} /> Waze <ExternalLink size={12} />
                 </button>
@@ -2435,7 +2437,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               {rideStatus === RideStatus.ACCEPTED && (
                 <button
                   onClick={() => handleUpdateRideStatus(RideStatus.ARRIVED)}
-                  className="w-full bg-blue-700 text-white font-black py-4 rounded-[24px] shadow-xl flex items-center justify-center gap-2.5 active:scale-95 transition-all text-xs tracking-widest uppercase"
+                  className="w-full bg-[#F5B901] text-black font-black py-4 rounded-[24px] shadow-xl flex items-center justify-center gap-2.5 active:scale-95 transition-all text-xs tracking-widest uppercase"
                 >
                   <MapPin size={18} /> He llegado al punto de recogida
                 </button>
@@ -2444,10 +2446,10 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
               {(rideStatus === RideStatus.ARRIVED || rideStatus === RideStatus.PASSENGER_READY) && (
                 <div className="space-y-2.5">
                   {/* Courtesy Waiting Timer */}
-                  <div className="bg-blue-50 border border-blue-100 rounded-2xl px-3 py-2 flex items-center justify-between">
+                  <div className="bg-amber-50 border border-[#F5B901]/40 rounded-2xl px-3 py-2 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Clock size={15} className="text-blue-700" />
-                      <span className="text-[10px] font-black text-blue-800 uppercase">
+                      <Clock size={15} className="text-black" />
+                      <span className="text-[10px] font-black text-black uppercase">
                         {rideStatus === RideStatus.PASSENGER_READY
                           ? 'Pasajero saliendo'
                           : 'Tiempo de espera (cortesía 3:00)'}
@@ -2455,7 +2457,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                     </div>
                     <span
                       className={`font-mono font-black text-sm ${
-                        waitSeconds > 180 ? 'text-red-600' : 'text-blue-800'
+                        waitSeconds > 180 ? 'text-red-600' : 'text-black'
                       }`}
                     >
                       {formatTimer(waitSeconds)}
@@ -2474,7 +2476,7 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
                           setPinError('');
                           setShowPinModal(true);
                         }}
-                        className="text-[10px] font-black text-[#005EDD] uppercase underline"
+                        className="text-[10px] font-black text-black uppercase underline"
                       >
                         Abrir teclado
                       </button>
@@ -2586,53 +2588,98 @@ const DriverApp: React.FC<DriverAppProps> = ({ onBack }) => {
             </div>
           </div>
         ) : (
-          <div className="pointer-events-auto bg-[#000000]/95 backdrop-blur-2xl rounded-[36px] p-2 flex items-center justify-between shadow-2xl border border-white/10 mx-2 mb-2">
-            <button
-              onClick={() => setView('home')}
-              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
-                view === 'home' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
-              }`}
-            >
-              <Map size={20} />
-              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">En Turno</span>
-            </button>
-            <button
-              onClick={() => setView('roadside')}
-              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
-                view === 'roadside' ? 'bg-[#F5B901] text-black shadow-lg' : 'text-white/50 hover:text-white/80'
-              }`}
-            >
-              <Truck size={20} />
-              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Auxilio</span>
-            </button>
-            <button
-              onClick={() => setView('history')}
-              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
-                view === 'history' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
-              }`}
-            >
-              <History size={20} />
-              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Viajes</span>
-            </button>
-            <button
-              onClick={() => setView('wallet')}
-              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
-                view === 'wallet' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
-              }`}
-            >
-              <Wallet size={20} />
-              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Pagos</span>
-            </button>
-            <button
-              onClick={() => setView('profile')}
-              className={`flex-1 flex flex-col items-center py-3 rounded-2xl transition-all ${
-                view === 'profile' ? 'bg-[#005EDD] text-white shadow-lg' : 'text-white/50 hover:text-white/80'
-              }`}
-            >
-              <User size={20} />
-              <span className="text-[8px] font-black uppercase mt-1 tracking-wider">Perfil</span>
-            </button>
-          </div>
+          <nav
+            aria-label="Navegación del conductor"
+            className="pointer-events-auto bg-[#060608] text-white rounded-t-[26px] border-t border-white/10 shadow-[0_-10px_32px_rgba(0,0,0,0.55)] px-2 pt-2.5 pb-[calc(0.55rem+env(safe-area-inset-bottom))]"
+          >
+            <div className="grid grid-cols-5 items-center max-w-lg mx-auto">
+              <button
+                type="button"
+                onClick={() => setView('home')}
+                className={`flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'home' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <Map size={21} strokeWidth={view === 'home' ? 2.4 : 2} />
+                <span className={`text-[10px] mt-1 tracking-tight ${view === 'home' ? 'font-bold' : 'font-medium'}`}>
+                  En Turno
+                </span>
+                <span
+                  className={`mt-1.5 w-9 h-1.5 rounded-t-full ${
+                    view === 'home' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('roadside')}
+                className={`flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'roadside' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <Truck size={21} strokeWidth={view === 'roadside' ? 2.4 : 2} />
+                <span className={`text-[10px] mt-1 tracking-tight ${view === 'roadside' ? 'font-bold' : 'font-medium'}`}>
+                  Auxilio
+                </span>
+                <span
+                  className={`mt-1.5 w-9 h-1.5 rounded-t-full ${
+                    view === 'roadside' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('history')}
+                className={`flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'history' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <History size={21} strokeWidth={view === 'history' ? 2.4 : 2} />
+                <span className={`text-[10px] mt-1 tracking-tight ${view === 'history' ? 'font-bold' : 'font-medium'}`}>
+                  Viajes
+                </span>
+                <span
+                  className={`mt-1.5 w-9 h-1.5 rounded-t-full ${
+                    view === 'history' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('wallet')}
+                className={`flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'wallet' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <Wallet size={21} strokeWidth={view === 'wallet' ? 2.4 : 2} />
+                <span className={`text-[10px] mt-1 tracking-tight ${view === 'wallet' ? 'font-bold' : 'font-medium'}`}>
+                  Pagos
+                </span>
+                <span
+                  className={`mt-1.5 w-9 h-1.5 rounded-t-full ${
+                    view === 'wallet' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('profile')}
+                className={`flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'profile' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <User size={21} strokeWidth={view === 'profile' ? 2.4 : 2} />
+                <span className={`text-[10px] mt-1 tracking-tight ${view === 'profile' ? 'font-bold' : 'font-medium'}`}>
+                  Perfil
+                </span>
+                <span
+                  className={`mt-1.5 w-9 h-1.5 rounded-t-full ${
+                    view === 'profile' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+            </div>
+          </nav>
         )}
       </div>
 

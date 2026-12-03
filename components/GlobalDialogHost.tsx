@@ -62,7 +62,7 @@ const GlobalDialogHost: React.FC = () => {
               current.mode === 'confirm'
                 ? 'bg-[#F5B901]/20 text-black'
                 : current.mode === 'prompt'
-                ? 'bg-[#005EDD]/15 text-[#005EDD]'
+                ? 'bg-[#F5B901]/20 text-black'
                 : 'bg-black text-[#F5B901]'
             }`}
           >
@@ -92,7 +92,7 @@ const GlobalDialogHost: React.FC = () => {
               if (e.key === 'Enter') handleConfirm();
             }}
             autoFocus
-            className="w-full mb-5 px-4 py-3 rounded-xl bg-gray-100 border border-gray-200 font-bold text-sm text-black outline-none focus:border-[#005EDD] focus:bg-white"
+            className="w-full mb-5 px-4 py-3 rounded-xl bg-gray-100 border border-gray-200 font-bold text-sm text-black outline-none focus:border-[#F5B901] focus:bg-white"
           />
         )}
 
@@ -111,7 +111,7 @@ const GlobalDialogHost: React.FC = () => {
             onClick={handleConfirm}
             className={`${
               current.mode === 'alert' ? 'w-full' : 'flex-1'
-            } py-3 rounded-xl bg-[#005EDD] text-white font-black text-xs uppercase tracking-wider shadow-lg hover:bg-black transition-colors`}
+            } py-3 rounded-xl bg-[#F5B901] text-black font-black text-xs uppercase tracking-wider shadow-lg hover:bg-black hover:text-[#F5B901] transition-colors`}
           >
             {current.confirmLabel || 'Aceptar'}
           </button>

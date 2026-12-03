@@ -109,7 +109,7 @@ const AssistantModal: React.FC<AssistantModalProps> = ({ isOpen, onClose }) => {
                 <button 
                     onClick={handleSend}
                     disabled={!input.trim() || loading}
-                    className="bg-zippy-dark text-white p-3 rounded-full hover:bg-zippy-light disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-lg"
+                    className="bg-black text-[#F5B901] p-3 rounded-full hover:bg-black/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-lg"
                 >
                     <Send size={20} />
                 </button>

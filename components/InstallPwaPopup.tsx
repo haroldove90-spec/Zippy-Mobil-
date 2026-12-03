@@ -63,7 +63,7 @@ const InstallPwaPopup: React.FC = () => {
       <div className="bg-white w-full max-w-md m-4 rounded-3xl p-6 shadow-2xl pointer-events-auto transform transition-all animate-slide-up relative overflow-hidden">
         
         {/* Decorative Background */}
-        <div className="absolute top-0 left-0 w-full h-24 bg-gradient-to-r from-zippy-dark to-zippy-light z-0"></div>
+        <div className="absolute top-0 left-0 w-full h-24 bg-gradient-to-r from-black via-[#171717] to-[#262006] z-0"></div>
         <button onClick={handleClose} className="absolute top-4 right-4 z-10 p-1 bg-white/20 rounded-full text-white hover:bg-white/30">
             <X size={20} />
         </button>
@@ -90,7 +90,7 @@ const InstallPwaPopup: React.FC = () => {
                     </p>
                     <div className="flex items-center justify-between px-2">
                         <span>1. Toca el botón <strong>Compartir</strong></span>
-                        <span className="text-[#005EDD] text-xl">⎋</span>
+                        <span className="text-black text-xl">⎋</span>
                     </div>
                     <div className="w-full h-px bg-gray-200 my-2"></div>
                     <div className="flex items-center justify-between px-2">
@@ -101,7 +101,7 @@ const InstallPwaPopup: React.FC = () => {
             ) : (
                 <button 
                     onClick={handleInstallClick}
-                    className="w-full bg-[#F5B901] hover:bg-[#005EDD] hover:text-white text-black font-bold py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
+                    className="w-full bg-[#F5B901] hover:bg-black hover:text-[#F5B901] text-black font-bold py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
                 >
                     <Download size={20} />
                     Instalar Aplicación

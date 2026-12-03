@@ -68,7 +68,7 @@ const ApplicationStatus: React.FC<ApplicationStatusProps> = ({ isOpen, onClose, 
         
         <button 
           onClick={onClose}
-          className="w-full bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl hover:bg-zippy-light transition-all text-sm uppercase"
+          className="w-full bg-black text-[#F5B901] font-black py-4 rounded-2xl shadow-xl hover:bg-[#F5B901] hover:text-black transition-all text-sm uppercase"
         >
           Entendido
         </button>

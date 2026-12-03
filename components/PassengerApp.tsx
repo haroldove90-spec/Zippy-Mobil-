@@ -99,6 +99,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
   const [driverRegOpen, setDriverRegOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [bookingSheetOpen, setBookingSheetOpen] = useState(false);
   const [addCardOpen, setAddCardOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [showArrivalOverlay, setShowArrivalOverlay] = useState(false);
@@ -1807,7 +1808,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
 
   // --- WALLET VIEW ---
   const renderPayment = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative sticky top-0 z-10">
         <button
           onClick={() => setView('home')}
@@ -1875,7 +1876,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
             <h4 className="font-black text-zippy-dark text-sm uppercase tracking-wide">Mis Tarjetas</h4>
             <button
               onClick={() => setAddCardOpen(true)}
-              className="p-2 bg-white rounded-full shadow-sm text-blue-600"
+              className="p-2 bg-white rounded-full shadow-sm text-black"
             >
               <Plus size={16} />
             </button>
@@ -1944,7 +1945,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
 
   // --- HISTORY & SCHEDULED VIEW ---
   const renderHistory = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative sticky top-0 z-10">
         <button
           onClick={() => setView('home')}
@@ -1979,7 +1980,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
             scheduledRides.map((ride) => (
               <div key={ride.id} className="bg-white p-5 rounded-[24px] shadow-sm border border-gray-100">
                 <div className="flex justify-between items-center mb-3">
-                  <span className="bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1">
+                  <span className="bg-[#F5B901]/20 text-black px-3 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1">
                     <Calendar size={12} />{' '}
                     {ride.scheduled_for ? new Date(ride.scheduled_for).toLocaleString() : 'Programado'}
                   </span>
@@ -2047,7 +2048,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                   <div
                     className={`p-1.5 rounded-lg ${
                       ride.payment_method === 'card'
-                        ? 'bg-blue-50 text-blue-600'
+                        ? 'bg-[#F5B901]/20 text-black'
                         : ride.payment_method === 'wallet'
                         ? 'bg-purple-50 text-purple-600'
                         : 'bg-green-50 text-green-600'
@@ -2099,7 +2100,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
 
   // --- EDITABLE PROFILE + TRUSTED CONTACTS ---
   const renderProfile = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative">
         <button
           onClick={() => setView('home')}
@@ -2261,7 +2262,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
 
   // --- SERVICES & SUPPORT VIEW ---
   const renderServices = () => (
-    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-24">
+    <div className="absolute inset-0 z-40 bg-gray-100 flex flex-col overflow-y-auto animate-slide-up pb-28">
       <div className="bg-zippy-dark text-white p-8 pt-10 rounded-b-[40px] shadow-xl relative sticky top-0 z-10">
         <button
           onClick={() => setView('home')}
@@ -2302,7 +2303,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
             }}
             className="bg-white p-6 rounded-[32px] shadow-sm border border-gray-100 flex flex-col items-center gap-3 hover:scale-105 transition-transform"
           >
-            <div className="p-4 bg-blue-50 rounded-full text-blue-600">
+            <div className="p-4 bg-black text-[#F5B901] rounded-full">
               <FileText size={32} />
             </div>
             <span className="font-black text-zippy-dark text-xs uppercase">Recibos</span>
@@ -2311,7 +2312,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
             onClick={() => setSupportModalOpen(true)}
             className="bg-white p-6 rounded-[32px] shadow-sm border border-gray-100 flex flex-col items-center gap-3 hover:scale-105 transition-transform"
           >
-            <div className="p-4 bg-[#005EDD]/10 rounded-full text-[#005EDD]">
+            <div className="p-4 bg-[#F5B901]/20 rounded-full text-black">
               <LifeBuoy size={32} />
             </div>
             <span className="font-black text-zippy-dark text-xs uppercase">Soporte / Objetos</span>
@@ -2408,26 +2409,151 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       {view === 'profile' && renderProfile()}
       {view === 'services' && renderServices()}
 
+      {!showReceiptModal &&
+        !showRatingModal &&
+        (view !== 'home' || (status === RideStatus.IDLE && !bookingSheetOpen)) && (
+          <nav
+            aria-label="Navegación principal"
+            className="absolute inset-x-0 bottom-0 z-[45] bg-[#060608] text-white rounded-t-[26px] border-t border-white/10 shadow-[0_-10px_32px_rgba(0,0,0,0.55)] px-2 pt-2.5 pb-[calc(0.55rem+env(safe-area-inset-bottom))]"
+          >
+            <div className="grid grid-cols-4 items-center max-w-lg mx-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  setView('home');
+                  setBookingSheetOpen(false);
+                }}
+                className={`relative flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'home' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <Home size={22} strokeWidth={view === 'home' ? 2.4 : 2} />
+                <span className={`text-[11px] mt-1 tracking-tight ${view === 'home' ? 'font-bold' : 'font-medium'}`}>
+                  Inicio
+                </span>
+                <span
+                  className={`mt-1.5 w-11 h-1.5 rounded-t-full ${
+                    view === 'home' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setView('history')}
+                className={`relative flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'history' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <Clock size={22} strokeWidth={view === 'history' ? 2.4 : 2} />
+                <span className={`text-[11px] mt-1 tracking-tight ${view === 'history' ? 'font-bold' : 'font-medium'}`}>
+                  Historial
+                </span>
+                <span
+                  className={`mt-1.5 w-11 h-1.5 rounded-t-full ${
+                    view === 'history' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setView('payment')}
+                className={`relative flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'payment' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <Tag size={22} strokeWidth={view === 'payment' ? 2.4 : 2} />
+                <span className={`text-[11px] mt-1 tracking-tight ${view === 'payment' ? 'font-bold' : 'font-medium'}`}>
+                  Promociones
+                </span>
+                <span
+                  className={`mt-1.5 w-11 h-1.5 rounded-t-full ${
+                    view === 'payment' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setView('profile')}
+                className={`relative flex flex-col items-center justify-center min-h-[48px] transition-colors ${
+                  view === 'profile' ? 'text-[#F5B901]' : 'text-white/65 hover:text-[#F5B901]'
+                }`}
+              >
+                <User size={22} strokeWidth={view === 'profile' ? 2.4 : 2} />
+                <span className={`text-[11px] mt-1 tracking-tight ${view === 'profile' ? 'font-bold' : 'font-medium'}`}>
+                  Mi Cuenta
+                </span>
+                <span
+                  className={`mt-1.5 w-11 h-1.5 rounded-t-full ${
+                    view === 'profile' ? 'bg-[#F5B901]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+            </div>
+          </nav>
+        )}
+
       {view === 'home' && !showReceiptModal && !showRatingModal && (
         <div
           className={`absolute inset-x-0 bottom-0 z-20 pointer-events-none flex flex-col transition-transform duration-300 ease-in-out ${
-            isMinimized ? 'translate-y-[82%]' : 'translate-y-0'
+            status !== RideStatus.IDLE && isMinimized ? 'translate-y-[82%]' : 'translate-y-0'
           }`}
         >
-          <div className="pointer-events-auto flex justify-end px-4 pb-2">
-            <button
-              onClick={() => setIsMinimized(!isMinimized)}
-              className="bg-white text-zippy-dark p-2 rounded-full shadow-lg border border-gray-100 hover:bg-gray-50 active:scale-90 transition-transform"
-            >
-              {isMinimized ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-            </button>
-          </div>
+          {status !== RideStatus.IDLE && (
+            <div className="pointer-events-auto flex justify-end px-4 pb-2">
+              <button
+                type="button"
+                onClick={() => setIsMinimized(!isMinimized)}
+                className="bg-black text-[#F5B901] p-2.5 rounded-full shadow-xl border border-[#F5B901]/40 hover:bg-black/90 active:scale-90 transition-transform"
+              >
+                {isMinimized ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
+              </button>
+            </div>
+          )}
 
-          {status === RideStatus.IDLE && (
-            <div className="pointer-events-auto bg-white rounded-t-[36px] shadow-2xl border-t border-gray-100 animate-slide-up max-h-[80dvh] flex flex-col overflow-hidden">
-              <div className="overflow-y-auto px-5 pt-4 pb-2 flex-1">
+          {status === RideStatus.IDLE && !bookingSheetOpen && (
+            <div className="pointer-events-auto flex flex-col pb-[calc(5.15rem+env(safe-area-inset-bottom))]">
+              {/* Floating Golden "Solicitar taxi >" Primary Action Bar */}
+              <div className="px-4 pb-3.5 max-w-lg mx-auto w-full">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMinimized(false);
+                    setBookingSheetOpen(true);
+                  }}
+                  className="w-full min-h-[56px] bg-gradient-to-r from-[#FFD833] via-[#F5B901] to-[#EAB308] hover:brightness-105 text-black font-extrabold text-lg rounded-2xl px-5 py-3.5 shadow-[0_12px_30px_rgba(245,185,1,0.45)] border border-[#FFF1A8]/50 flex items-center justify-between active:scale-[0.985] transition-all"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-9 h-9 rounded-xl bg-black/10 flex items-center justify-center">
+                      <Car size={22} strokeWidth={2.4} className="text-black" />
+                    </span>
+                    <span className="tracking-tight">Solicitar taxi</span>
+                  </span>
+                  <ChevronRight size={24} strokeWidth={2.8} className="text-black" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {status === RideStatus.IDLE && bookingSheetOpen && (
+            <div className="pointer-events-auto bg-white rounded-t-[32px] shadow-[0_-16px_44px_rgba(0,0,0,0.28)] border-t border-gray-200 animate-slide-up max-h-[82dvh] flex flex-col overflow-hidden">
+              <div className="overflow-y-auto px-5 pt-3 pb-2 flex-1">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="w-9" />
+                  <div className="w-11 h-1.5 bg-gray-300 rounded-full" />
+                  <button
+                    type="button"
+                    onClick={() => setBookingSheetOpen(false)}
+                    aria-label="Minimizar solicitud"
+                    className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-black flex items-center justify-center active:scale-90 transition-transform"
+                  >
+                    <ChevronDown size={20} />
+                  </button>
+                </div>
                 <div className="text-center mb-3">
-                  <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" className="h-9 mx-auto mb-1 object-contain" />
+                  <img src={ZIPPY_LOGO_URL} alt="Zippy Taxi" referrerPolicy="no-referrer" className="h-9 mx-auto mb-1 object-contain" />
                   <h2 className="text-lg font-black text-zippy-dark tracking-tight">
                     ¿A dónde <span className="text-zippy-main">vamos?</span>
                   </h2>
@@ -2585,7 +2711,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                         {fareQuote.distanceKm} km • ~{fareQuote.estimatedMinutes} min
                       </span>
                     ) : (
-                      <span className="text-[10px] font-black text-[#005EDD] uppercase tracking-wider block">
+                      <span className="text-[10px] font-black text-black uppercase tracking-wider block">
                         Precio Fijo Oficial
                       </span>
                     )}
@@ -2635,7 +2761,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                 </div>
 
                 {paymentMethod === 'card' && (
-                  <p className="text-[10px] font-bold text-[#005EDD] text-center mb-2">
+                  <p className="text-[10px] font-bold text-black text-center mb-2">
                     {userProfile.card_last4
                       ? `Pago con Tarjeta terminación •••• ${userProfile.card_last4}`
                       : 'Pago con Tarjeta habilitado (terminal o tarjeta registrada)'}
@@ -2647,14 +2773,14 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                     type="button"
                     onClick={handleRequestRide}
                     disabled={loading}
-                    className="flex-1 bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-transform uppercase text-sm tracking-widest disabled:opacity-60"
+                    className="flex-1 bg-gradient-to-r from-[#FFD629] to-[#F5B901] text-black font-black py-4 rounded-2xl shadow-[0_8px_22px_rgba(245,185,1,0.38)] flex items-center justify-center gap-2 active:scale-95 transition-transform uppercase text-sm tracking-widest disabled:opacity-60"
                   >
                     {loading ? <Loader2 className="animate-spin" /> : 'PEDIR AHORA'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setScheduleModalOpen(true)}
-                    className="p-4 bg-gray-100 text-gray-500 rounded-2xl active:scale-90 transition-transform"
+                    className="p-4 bg-black text-[#F5B901] rounded-2xl active:scale-90 transition-transform shadow-md"
                     title="Programar viaje"
                   >
                     <Calendar size={20} />
@@ -2688,7 +2814,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
               </div>
               <div className="flex-1 overflow-y-auto">
                 <div className="space-y-4 pb-10 p-2 flex flex-col items-center justify-center h-full text-center">
-                  <Loader2 className="w-12 h-12 text-[#005EDD] animate-spin mx-auto" />
+                  <Loader2 className="w-12 h-12 text-[#F5B901] animate-spin mx-auto" />
                   <div>
                     <p className="text-sm font-black text-zippy-dark">
                       Buscando conductor disponible...
@@ -2772,7 +2898,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                         />
                       </div>
                       <div className="min-w-0">
-                        <h2 className="text-xl font-black text-zippy-dark leading-tight mb-0.5 truncate group-hover:text-[#005EDD] transition-colors">
+                        <h2 className="text-xl font-black text-zippy-dark leading-tight mb-0.5 truncate group-hover:text-amber-600 transition-colors">
                           {selectedDriver.name}
                         </h2>
                         <div className="flex items-center gap-2 text-gray-500 text-[10px] font-bold uppercase">
@@ -2780,7 +2906,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                           <span>•</span>
                           <span>{selectedDriver.tripsCompleted} Viajes</span>
                         </div>
-                        <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-black text-[#005EDD] uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-black text-black uppercase tracking-wider">
                           Ver perfil del taxista <ChevronRight size={12} />
                         </span>
                       </div>
@@ -2876,7 +3002,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                     </button>
                     <button
                       onClick={handleShareTrip}
-                      className="flex flex-col items-center justify-center p-3 bg-[#005EDD] text-white rounded-2xl shadow-md shadow-[#005EDD]/30 active:scale-95 transition-transform"
+                      className="flex flex-col items-center justify-center p-3 bg-black text-[#F5B901] rounded-2xl shadow-md shadow-black/25 active:scale-95 transition-transform"
                     >
                       <Radio size={20} className="mb-1 animate-pulse" />
                       <span className="text-[8px] font-black uppercase">Sígueme</span>
@@ -2896,29 +3022,24 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       )}
 
       {view === 'home' && !showReceiptModal && !showRatingModal && (
-        <div className="absolute top-0 left-0 right-0 p-4 z-30 flex justify-between items-center">
+        <div className="absolute top-0 left-0 right-0 px-4 pt-[calc(0.9rem+env(safe-area-inset-top))] pb-3 z-30 flex justify-between items-center pointer-events-none">
           <button
+            type="button"
             onClick={() => setDrawerOpen(true)}
-            className="p-4 bg-white shadow-xl rounded-2xl text-zippy-dark active:scale-90 transition-transform"
+            aria-label="Abrir menú"
+            className="pointer-events-auto w-12 h-12 bg-black/95 text-[#F5B901] border border-[#F5B901]/35 shadow-[0_8px_22px_rgba(0,0,0,0.35)] rounded-2xl flex items-center justify-center active:scale-90 transition-transform"
           >
-            <Menu size={24} />
+            <Menu size={22} strokeWidth={2.4} />
           </button>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onBack}
-              title="Cerrar Sesión"
-              className="p-4 bg-white shadow-xl rounded-2xl text-red-500 active:scale-90 transition-transform"
-            >
-              <LogOut size={24} />
-            </button>
-            <button
-              onClick={() => setAssistantOpen(true)}
-              className="p-4 bg-zippy-dark text-zippy-accent shadow-xl rounded-2xl animate-pulse"
-            >
-              <MessageSquare size={24} />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setAssistantOpen(true)}
+            aria-label="Avisos y asistente Zippy"
+            title="Avisos y Asistente Zippy"
+            className="pointer-events-auto w-12 h-12 bg-black/95 text-[#F5B901] border border-[#F5B901]/35 shadow-[0_8px_22px_rgba(0,0,0,0.35)] rounded-2xl flex items-center justify-center active:scale-90 transition-transform"
+          >
+            <Bell size={22} strokeWidth={2.2} />
+          </button>
         </div>
       )}
 
@@ -3064,14 +3185,14 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
               </div>
 
               {viewingDriver.phone && (
-                <div className="bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 flex items-center justify-between">
+                <div className="bg-amber-50 border border-[#F5B901]/40 rounded-2xl px-4 py-3 flex items-center justify-between">
                   <div>
-                    <span className="text-[9px] font-black text-blue-700 uppercase tracking-widest block">
+                    <span className="text-[9px] font-black text-black/70 uppercase tracking-widest block">
                       Teléfono del Conductor
                     </span>
                     <span className="text-sm font-black text-black">{viewingDriver.phone}</span>
                   </div>
-                  <Phone size={18} className="text-[#005EDD]" />
+                  <Phone size={18} className="text-black" />
                 </div>
               )}
 
@@ -3089,7 +3210,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                     setViewingDriver(null);
                     setChatOpen(true);
                   }}
-                  className="py-3.5 bg-[#005EDD] text-white rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                  className="py-3.5 bg-[#F5B901] text-black rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-transform"
                 >
                   <MessageSquare size={16} /> Chat
                 </button>
@@ -3116,7 +3237,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
       {/* MODAL SÍGUEME — COMPARTIR UBICACIÓN EN TIEMPO REAL */}
       {siguemeModalOpen && activeRide && (
         <div className="fixed inset-0 z-[135] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white w-full max-w-md rounded-[32px] p-6 shadow-2xl border-t-4 border-[#005EDD] relative space-y-4">
+          <div className="bg-white w-full max-w-md rounded-[32px] p-6 shadow-2xl border-t-4 border-[#F5B901] relative space-y-4">
             <button
               type="button"
               onClick={() => setSiguemeModalOpen(false)}
@@ -3125,7 +3246,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
               <X size={18} />
             </button>
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#005EDD]/10 text-[#005EDD] flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-black text-[#F5B901] flex items-center justify-center">
                 <Radio size={24} className="animate-pulse" />
               </div>
               <div>
@@ -3157,7 +3278,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
               <button
                 type="button"
                 onClick={handleNativeShareSigueme}
-                className="py-3.5 rounded-2xl bg-[#005EDD] text-white font-black text-xs uppercase flex items-center justify-center gap-2 shadow-lg"
+                className="py-3.5 rounded-2xl bg-[#F5B901] text-black font-black text-xs uppercase flex items-center justify-center gap-2 shadow-lg"
               >
                 <Share2 size={16} /> Compartir
               </button>
@@ -3268,7 +3389,7 @@ const PassengerApp: React.FC<PassengerAppProps> = ({ onBack, onOpenProvider }) =
                   {authError}
                 </p>
               )}
-              <button disabled={loading} className="w-full bg-zippy-dark text-white font-black py-4 rounded-2xl shadow-xl hover:bg-zippy-light transition-all flex items-center justify-center gap-2 mt-4 active:scale-95 disabled:opacity-60">
+              <button disabled={loading} className="w-full bg-black text-[#F5B901] font-black py-4 rounded-2xl shadow-xl hover:bg-[#F5B901] hover:text-black transition-all flex items-center justify-center gap-2 mt-4 active:scale-95 disabled:opacity-60">
                 {loading ? (
                   <Loader2 className="animate-spin" />
                 ) : authMode === 'login' ? (

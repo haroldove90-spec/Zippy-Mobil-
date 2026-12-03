@@ -43,7 +43,7 @@ interface PublicRideTracking {
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   REQUESTING: { label: 'Buscando conductor', color: 'bg-yellow-500 text-black' },
-  ACCEPTED: { label: 'Conductor en camino', color: 'bg-[#005EDD] text-white' },
+  ACCEPTED: { label: 'Conductor en camino', color: 'bg-black text-[#F5B901]' },
   ARRIVED: { label: 'Conductor en punto de recogida', color: 'bg-green-600 text-white' },
   PASSENGER_READY: { label: 'Pasajero abordando', color: 'bg-green-600 text-white' },
   IN_PROGRESS: { label: 'Viaje en curso', color: 'bg-green-600 text-white' },
@@ -180,7 +180,7 @@ const LiveTrackView: React.FC<LiveTrackViewProps> = ({ rideId, onExit }) => {
   const statusMeta =
     STATUS_LABELS[tracking?.status || ''] || {
       label: tracking?.status || 'En seguimiento',
-      color: 'bg-[#005EDD] text-white',
+      color: 'bg-black text-[#F5B901]',
     };
 
   const isEnded =
@@ -257,7 +257,7 @@ const LiveTrackView: React.FC<LiveTrackViewProps> = ({ rideId, onExit }) => {
         <div className="bg-white rounded-[32px] p-5 shadow-2xl border-t-4 border-[#F5B901] max-w-lg mx-auto">
           {loading ? (
             <div className="py-6 text-center">
-              <RefreshCw className="animate-spin mx-auto text-[#005EDD] mb-2" size={28} />
+              <RefreshCw className="animate-spin mx-auto text-[#F5B901] mb-2" size={28} />
               <p className="text-xs font-black uppercase text-gray-500">Conectando con GPS en tiempo real...</p>
             </div>
           ) : errorMsg || !tracking ? (
@@ -283,7 +283,7 @@ const LiveTrackView: React.FC<LiveTrackViewProps> = ({ rideId, onExit }) => {
                     <CheckCircle2 size={14} /> Trayecto Cerrado
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 text-[10px] font-black text-[#005EDD] uppercase">
+                  <span className="flex items-center gap-1 text-[10px] font-black text-black uppercase">
                     <ShieldCheck size={14} /> Monitoreo Activo
                   </span>
                 )}
@@ -335,7 +335,7 @@ const LiveTrackView: React.FC<LiveTrackViewProps> = ({ rideId, onExit }) => {
                   href={`https://www.google.com/maps/search/?api=1&query=${focusCoords[0]},${focusCoords[1]}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3 rounded-2xl bg-[#005EDD] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg"
+                  className="w-full py-3 rounded-2xl bg-[#F5B901] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:bg-black hover:text-[#F5B901] transition-colors"
                 >
                   Ver posición en Google Maps <ExternalLink size={14} />
                 </a>

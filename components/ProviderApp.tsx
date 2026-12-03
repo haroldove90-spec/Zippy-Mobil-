@@ -27,7 +27,7 @@ interface ServiceRequest {
 
 const SERVICE_OPTIONS: { id: ProviderCategory; label: string; icon: any; color: string; lightColor: string }[] = [
     { id: 'GRUA', label: 'Grúas y Remolque', icon: Truck, color: 'bg-orange-500', lightColor: 'bg-orange-50' },
-    { id: 'MECANICO', label: 'Taller Mecánico', icon: Wrench, color: 'bg-[#005EDD]', lightColor: 'bg-blue-50' },
+    { id: 'MECANICO', label: 'Taller Mecánico', icon: Wrench, color: 'bg-black', lightColor: 'bg-amber-50' },
     { id: 'AMBULANCIA', label: 'Ambulancia Privada', icon: HeartPulse, color: 'bg-red-600', lightColor: 'bg-red-50' },
     { id: 'LLANTERA', label: 'Llantera Móvil', icon: Disc, color: 'bg-gray-800', lightColor: 'bg-gray-50' },
     { id: 'SEGURO', label: 'Ajustador de Seguros', icon: Shield, color: 'bg-green-600', lightColor: 'bg-green-50' },
@@ -297,10 +297,10 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
                         Acceso exclusivo para proveedores dados de alta por el Administrador de Zippy Taxi.
                     </p>
                     
-                    <input required type="text" value={email} onChange={e=>{ setEmail(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Usuario o Correo Electrónico" />
+                    <input required type="text" value={email} onChange={e=>{ setEmail(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#F5B901] font-bold text-sm" placeholder="Usuario o Correo Electrónico" />
                     
                     <div className="relative">
-                        <input required type={showPassword ? "text" : "password"} value={password} onChange={e=>{ setPassword(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#005EDD] font-bold text-sm" placeholder="Contraseña" />
+                        <input required type={showPassword ? "text" : "password"} value={password} onChange={e=>{ setPassword(e.target.value); if (authError) setAuthError(null); }} className="w-full bg-gray-50 p-3 rounded-xl outline-none border border-gray-200 focus:border-[#F5B901] font-bold text-sm" placeholder="Contraseña" />
                         <button type="button" onClick={()=>setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400">
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
@@ -310,7 +310,7 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
                         {authError}
                       </p>
                     )}
-                    <button disabled={loading} className="w-full bg-[#005EDD] hover:bg-black text-white font-black py-3 rounded-xl shadow-xl transition-all uppercase tracking-widest text-xs disabled:opacity-60">
+                    <button disabled={loading} className="w-full bg-[#F5B901] hover:bg-black hover:text-[#F5B901] text-black font-black py-3 rounded-xl shadow-xl transition-all uppercase tracking-widest text-xs disabled:opacity-60">
                         {loading ? <Loader2 className="animate-spin mx-auto w-5 h-5" /> : 'INGRESAR AL PANEL'}
                     </button>
                     <button type="button" onClick={onBack} className="w-full text-[9px] font-black text-gray-400 uppercase tracking-widest text-center mt-3">Volver al inicio</button>
@@ -381,7 +381,7 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
         {/* Dashboard Content */}
         <div className="flex-1 overflow-y-auto p-6 -mt-8 relative z-20">
             {statusMessage && (
-                <div className="mb-4 p-3.5 rounded-2xl bg-[#005EDD] text-white text-xs font-black text-center shadow-lg">
+                <div className="mb-4 p-3.5 rounded-2xl bg-black text-[#F5B901] text-xs font-black text-center shadow-lg">
                     {statusMessage}
                 </div>
             )}
@@ -404,7 +404,7 @@ const ProviderApp: React.FC<ProviderAppProps> = ({ onBack }) => {
 
             <div className="flex justify-between items-center mb-6 px-2">
                 <h3 className="font-black text-zippy-dark uppercase tracking-widest text-sm">Servicios en Zona</h3>
-                <span className="bg-[#005EDD]/10 text-[#005EDD] text-[10px] font-black px-3 py-1 rounded-full">{requests.length} NUEVOS</span>
+                <span className="bg-[#F5B901]/25 text-black text-[10px] font-black px-3 py-1 rounded-full">{requests.length} NUEVOS</span>
             </div>
 
             {isOnline ? (

@@ -12,7 +12,7 @@ const EMERGENCY_NUMBERS = [
     { name: "Denuncia Anónima", phone: "089", icon: ShieldCheck, color: "bg-zippy-dark", textColor: "text-white" },
     { name: "Cruz Roja Oaxaca", phone: "951 516 4455", icon: HeartPulse, color: "bg-white", textColor: "text-red-600", border: "border-2 border-red-100" },
     { name: "Bomberos Oaxaca", phone: "951 514 0022", icon: Flame, color: "bg-red-700", textColor: "text-white" },
-    { name: "Policía Estatal Oaxaca", phone: "951 501 5045", icon: ShieldAlert, color: "bg-blue-900", textColor: "text-white" },
+    { name: "Policía Estatal Oaxaca", phone: "951 501 5045", icon: ShieldAlert, color: "bg-black", textColor: "text-white" },
     { name: "Ángeles Verdes (Carretera)", phone: "078", icon: HardHat, color: "bg-green-700", textColor: "text-white" },
     { name: "Tránsito del Estado", phone: "951 501 5043", icon: AlertTriangle, color: "bg-yellow-500", textColor: "text-black" },
 ];

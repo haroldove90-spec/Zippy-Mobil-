@@ -29,7 +29,7 @@ const NotificationToast: React.FC<NotificationToastProps> = ({ message, type, is
       case 'success': return { bg: 'bg-green-500', icon: CheckCircle, title: '¡Éxito!' };
       case 'warning': return { bg: 'bg-zippy-main', icon: AlertTriangle, title: 'Atención' };
       case 'error': return { bg: 'bg-red-500', icon: XCircle, title: 'Cancelado' };
-      case 'message': return { bg: 'bg-[#005EDD]', icon: MessageSquare, title: 'Nuevo Mensaje' };
+      case 'message': return { bg: 'bg-black', icon: MessageSquare, title: 'Nuevo Mensaje' };
       default: return { bg: 'bg-zippy-dark', icon: BellRing, title: 'Notificación' };
     }
   };

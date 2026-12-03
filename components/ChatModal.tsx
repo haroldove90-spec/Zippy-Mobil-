@@ -243,11 +243,11 @@ const ChatModal: React.FC<ChatModalProps> = ({
                         <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'} relative z-10 animate-fade-in`}>
                             <div className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm shadow-sm ${
                                 isMe 
-                                ? 'bg-[#005EDD] text-white rounded-tr-none' 
+                                ? 'bg-black text-white rounded-tr-none border border-[#F5B901]/30' 
                                 : 'bg-white text-gray-800 rounded-tl-none border border-gray-100'
                             }`}>
                                 <p className="leading-snug font-medium">{msg.text}</p>
-                                <div className={`flex items-center justify-end gap-1 mt-1 text-[9px] font-bold ${isMe ? 'text-blue-200' : 'text-gray-400'}`}>
+                                <div className={`flex items-center justify-end gap-1 mt-1 text-[9px] font-bold ${isMe ? 'text-[#F5B901]' : 'text-gray-400'}`}>
                                     {msg.isPending && <Loader2 size={8} className="animate-spin" />}
                                     <span>{getFormattedTime(msg.created_at)}</span>
                                     {isMe && !msg.isPending && <CheckCheck size={12} className="opacity-80" />}
@@ -273,7 +273,7 @@ const ChatModal: React.FC<ChatModalProps> = ({
                 <button 
                     onClick={handleSend}
                     disabled={!input.trim() || sending || !rideId}
-                    className={`p-3.5 rounded-full bg-zippy-dark text-white shadow-lg transition-all active:scale-95 flex items-center justify-center ${(!input.trim() || sending || !rideId) ? 'opacity-50 cursor-not-allowed bg-gray-400' : 'hover:bg-zippy-light hover:shadow-xl'}`}
+                    className={`p-3.5 rounded-full bg-black text-[#F5B901] shadow-lg transition-all active:scale-95 flex items-center justify-center ${(!input.trim() || sending || !rideId) ? 'opacity-50 cursor-not-allowed bg-gray-400 text-white' : 'hover:bg-[#F5B901] hover:text-black hover:shadow-xl'}`}
                 >
                     {sending ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
                 </button>

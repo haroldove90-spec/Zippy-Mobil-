@@ -61,7 +61,7 @@ const OffersList: React.FC<OffersListProps> = ({ tarifas, onAccept, onDecline, o
             </button>
             <button 
                 onClick={() => onAccept(tarifa)}
-                className="flex-[2] py-3 rounded-lg bg-zippy-dark text-white font-bold hover:bg-zippy-light transition-colors flex justify-center items-center gap-2 shadow-lg"
+                className="flex-[2] py-3 rounded-lg bg-black text-[#F5B901] font-bold hover:bg-[#F5B901] hover:text-black transition-colors flex justify-center items-center gap-2 shadow-lg"
             >
                 <Check className="w-5 h-5" /> Aceptar
             </button>

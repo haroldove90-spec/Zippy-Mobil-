@@ -746,7 +746,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                 </div>
                 <div className="bg-white p-5 rounded-3xl border border-gray-100">
                   <p className="text-[10px] font-black text-gray-400 uppercase">Liquidación Conductores</p>
-                  <p className="text-2xl font-black text-blue-600">${finance.driverPayouts.toFixed(2)}</p>
+                  <p className="text-2xl font-black text-black">${finance.driverPayouts.toFixed(2)}</p>
                 </div>
                 <div className="bg-white p-5 rounded-3xl border border-gray-100">
                   <p className="text-[10px] font-black text-gray-400 uppercase">Viajes Liquidados</p>
@@ -978,7 +978,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
 
               <button
                 type="submit"
-                className="w-full py-4 bg-zippy-dark text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl hover:bg-zippy-light"
+                className="w-full py-4 bg-black text-[#F5B901] rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl hover:bg-[#F5B901] hover:text-black transition-colors"
               >
                 Guardar Configuración de Tarifas
               </button>
@@ -1112,7 +1112,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                           </button>
                           <button
                             onClick={() => handleTicketAction(t, 'refunded')}
-                            className="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-lg text-[10px] font-black uppercase"
+                            className="px-3 py-1.5 bg-[#F5B901]/25 text-black rounded-lg text-[10px] font-black uppercase"
                           >
                             Reembolsar
                           </button>
@@ -1256,7 +1256,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                       value={newProviderName}
                       onChange={(e) => setNewProviderName(e.target.value)}
                       placeholder="Ej: Grúas del Norte S.A."
-                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#F5B901]"
                     />
                   </div>
                   <div>
@@ -1266,7 +1266,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                     <select
                       value={newProviderService}
                       onChange={(e) => setNewProviderService(e.target.value as ProviderCategory)}
-                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#F5B901]"
                     >
                       <option value="GRUA">Grúas y Remolque</option>
                       <option value="MECANICO">Taller Mecánico</option>
@@ -1285,7 +1285,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                       value={newProviderPhone}
                       onChange={(e) => setNewProviderPhone(e.target.value)}
                       placeholder="10 dígitos"
-                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#F5B901]"
                     />
                   </div>
                   <div>
@@ -1298,7 +1298,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                       value={newProviderUser}
                       onChange={(e) => setNewProviderUser(e.target.value)}
                       placeholder="Ej: gruas_norte"
-                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#F5B901]"
                     />
                   </div>
                   <div>
@@ -1312,14 +1312,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                       value={newProviderPass}
                       onChange={(e) => setNewProviderPass(e.target.value)}
                       placeholder="Contraseña segura"
-                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#005EDD]"
+                      className="w-full mt-1 p-3.5 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-sm outline-none focus:border-[#F5B901]"
                     />
                   </div>
                   <div className="flex items-end">
                     <button
                       type="submit"
                       disabled={providerSaving}
-                      className="w-full py-3.5 rounded-2xl bg-black text-[#F5B901] hover:bg-[#005EDD] hover:text-white font-black text-xs uppercase tracking-widest shadow-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                      className="w-full py-3.5 rounded-2xl bg-black text-[#F5B901] hover:bg-[#F5B901] hover:text-black font-black text-xs uppercase tracking-widest shadow-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                     >
                       {providerSaving ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
                       Registrar Convenio
@@ -1469,7 +1469,7 @@ const DriverApplicationsTable = ({
                 <td className="p-6 text-right">
                   <button
                     onClick={() => onReview(app)}
-                    className="px-4 py-2 bg-zippy-dark text-white font-bold text-xs rounded-xl shadow-lg hover:bg-zippy-light"
+                    className="px-4 py-2 bg-black text-[#F5B901] font-bold text-xs rounded-xl shadow-lg hover:bg-[#F5B901] hover:text-black transition-colors"
                   >
                     Revisar
                   </button>
@@ -1526,8 +1526,8 @@ const UsersTable = ({
               </td>
               <td className="p-5 text-center">
                 <span
-                  className={`px-3 py-1 rounded-full text-[10px] font-black text-white ${
-                    user.role === 'DRIVER' ? 'bg-[#005EDD]' : 'bg-gray-400'
+                  className={`px-3 py-1 rounded-full text-[10px] font-black ${
+                    user.role === 'DRIVER' ? 'bg-[#F5B901] text-black' : 'bg-black text-white'
                   }`}
                 >
                   {user.role}
@@ -1592,7 +1592,7 @@ const RidesTable = ({ rides, onDelete }: { rides: Ride[]; onDelete: (id: string)
                     : ride.status === 'REQUESTING'
                     ? 'bg-yellow-500 animate-pulse'
                     : ride.status === 'IN_PROGRESS'
-                    ? 'bg-[#005EDD]'
+                    ? 'bg-black text-[#F5B901]'
                     : ride.status === 'PAYMENT_PENDING'
                     ? 'bg-purple-600'
                     : ride.status === 'CANCELLED'
